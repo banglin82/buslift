@@ -1,0 +1,30 @@
+[package]
+name = "milstd1553-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Pure MIL-STD-1553C domain types: words, messages, terminals (no hardware/async deps)"
+keywords = ["mil-std-1553", "avionics", "1553", "data-bus"]
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# `std` is the default and fully supported target.
+# `alloc`/no_std are tracked as a roadmap target (see docs/architecture.md).
+default = ["std"]
+std = []
+alloc = []
+# Optional serde support for all domain types (ADR-0003).
+serde = ["dep:serde"]
+
+[dependencies]
+thiserror = { workspace = true }
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

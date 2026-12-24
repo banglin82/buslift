@@ -1,0 +1,32 @@
+V3;;;;;;;;;;;
+Name;Unit;Comment;Label[oct];SDI;Ignore SSM;MSB pos (0 based);Length;Encoding (BNR/UBNR//BCD/Enum/Disc);Enumdef;Coefficient 0;Coefficient 1
+Aileron Position LH;deg;;310;1;;28;12;BNR;;;0.087890625
+Aileron Position RH;deg;;310;2;;28;12;BNR;;;0.087890625
+Elevator Position Left;deg;;314;1;;28;12;BNR;;;0.087890625
+Elevator Position Right;deg;;314;2;;28;12;BNR;;;0.087890625
+Rudder Position;deg;;312;;;28;12;BNR;;;0.087890625
+Exhaust Gas Temperature 1;deg C;;345;1;;28;13;BNR;;;0.5
+Exhaust Gas Temperature 2;deg C;;345;2;;28;13;BNR;;;0.5
+Exhaust Gas Temperature 3;deg C;;345;3;;28;13;BNR;;;0.5
+Exhaust Gas Temperature 4;deg C;;345;0;;28;13;BNR;;;0.5
+Fuel Flow (Engine) 1;lbs/h;;347;1;;28;13;BNR;;;8
+Fuel Flow (Engine) 2;lbs/h;;347;2;;28;13;BNR;;;8
+Fuel Flow (Engine) 3;lbs/h;;347;3;;28;13;BNR;;;8
+Fuel Flow (Engine) 4;lbs/h;;347;0;;28;13;BNR;;;8
+N1 Command (Engine);%RPM;;341;;;28;15;BNR;;;0.015625
+N1 1;%RPM;;215;1;;28;15;BNR;;;0.015625
+N1 2;%RPM;;215;2;;28;15;BNR;;;0.015625
+N1 3;%RPM;;215;3;;28;15;BNR;;;0.015625
+N1 4;%RPM;;215;0;;28;15;BNR;;;0.015625
+N2 1;%RPM;;344;1;;28;15;BNR;;;0.015625
+N2 2;%RPM;;344;2;;28;15;BNR;;;0.015625
+N2 3;%RPM;;344;3;;28;15;BNR;;;0.015625
+N2 4;%RPM;;344;0;;28;15;BNR;;;0.015625
+Oil Pressure (Engine) 1;PSI;;317;1;;28;13;BNR;;;1
+Oil Pressure (Engine) 2;PSI;;317;2;;28;13;BNR;;;1
+Oil Pressure (Engine) 3;PSI;;317;3;;28;13;BNR;;;1
+Oil Pressure (Engine) 4;PSI;;317;0;;28;13;BNR;;;1
+Oil Temperature (Engine) 1;deg C;;316;1;;28;13;BNR;;;0.5
+Oil Temperature (Engine) 2;deg C;;316;2;;28;13;BNR;;;0.5
+Oil Temperature (Engine) 3;deg C;;316;3;;28;13;BNR;;;0.5
+Oil Temperature (Engine) 4;deg C;;316;0;;28;13;BNR;;;0.5

@@ -1,0 +1,24 @@
+[package]
+name = "example-capture-to-file"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Example: replay a capture through the bus monitor and offload to a JSONL file"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "capture-to-file"
+path = "src/main.rs"
+
+[dependencies]
+milstd1553-core = { workspace = true }
+milstd1553-bm = { workspace = true, features = ["serde"] }
+milstd1553-offload = { workspace = true }
+milstd1553-sim = { workspace = true }
+anyhow = { workspace = true }

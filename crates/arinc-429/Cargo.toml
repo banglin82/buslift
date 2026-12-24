@@ -1,0 +1,20 @@
+[package]
+name = "arinc-429"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "ARINC 429 32-bit word codec: label (bit-reversed octal), SDI, data field, SSM, and odd parity (no-panic, forbid(unsafe))"
+keywords = ["arinc-429", "arinc", "avionics", "data-bus", "codec"]
+categories.workspace = true
+
+[lib]
+name = "arinc_429"
+
+[lints]
+workspace = true
+
+[dependencies]
+thiserror = { workspace = true }

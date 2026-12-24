@@ -1,0 +1,93 @@
+[package]
+name = "buslift-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "Apache-2.0"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+milstd1553-core = { path = "../crates/milstd1553-core" }
+milstd1553-codec = { path = "../crates/milstd1553-codec" }
+milstd1553-sim = { path = "../crates/milstd1553-sim" }
+irig106 = { path = "../crates/irig106" }
+arinc-429 = { path = "../crates/arinc-429" }
+
+# cargo-fuzz builds in release with overflow checks + line-table debuginfo.
+# Fuzz binaries intentionally allow the panic-on-abort behaviour of the fuzzer.
+[profile.release]
+debug = 1
+overflow-checks = true
+
+[[bin]]
+name = "fuzz_decode_word"
+path = "fuzz_targets/fuzz_decode_word.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_ch10"
+path = "fuzz_targets/fuzz_ch10.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_isot_csv"
+path = "fuzz_targets/fuzz_isot_csv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_bgu_csv"
+path = "fuzz_targets/fuzz_bgu_csv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_ch11_packet"
+path = "fuzz_targets/fuzz_ch11_packet.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_ch11_roundtrip"
+path = "fuzz_targets/fuzz_ch11_roundtrip.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_1553_body"
+path = "fuzz_targets/fuzz_1553_body.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_arinc429_word"
+path = "fuzz_targets/fuzz_arinc429_word.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_arinc429_decode"
+path = "fuzz_targets/fuzz_arinc429_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_arinc429_body"
+path = "fuzz_targets/fuzz_arinc429_body.rs"
+test = false
+doc = false
+bench = false

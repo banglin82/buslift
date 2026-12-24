@@ -1,0 +1,22 @@
+# systemd unit for the passive buslift capture daemon.
+# Install to /etc/systemd/system/buslift-agent.service, then:
+#   systemctl daemon-reload && systemctl enable --now buslift-agent
+[Unit]
+Description=buslift MIL-STD-1553C passive capture agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/buslift-agent /etc/buslift/agent.toml
+Restart=on-failure
+RestartSec=2
+# Hardening: the passive agent needs no privileges beyond reading its adapter.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/buslift
+
+[Install]
+WantedBy=multi-user.target

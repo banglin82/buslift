@@ -1,0 +1,9 @@
+/target
+**/*.rs.bk
+Cargo.lock.orig
+*.profraw
+/coverage
+.DS_Store
+# Local-only datasets (real recordings/ICDs downloaded for manual validation;
+# never redistributed — see testdata/README.md).
+/testdata/local/

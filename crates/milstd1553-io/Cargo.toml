@@ -1,0 +1,41 @@
+[package]
+name = "milstd1553-io"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Hardware abstraction layer for MIL-STD-1553C bus adapters (passive-first, vendor-neutral)"
+keywords = ["mil-std-1553", "1553", "hal", "bus-monitor"]
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["std"]
+std = ["milstd1553-core/std"]
+serde = ["milstd1553-core/serde", "dep:serde"]
+# Replay captured words from JSONL files (golden vectors); needs serde.
+replay = ["serde", "dep:serde_json"]
+# Replay IRIG-106 Chapter 10 (.ch10) recordings through the agent pipeline.
+ch10 = ["dep:irig106", "dep:milstd1553-codec"]
+# Experimental, lab-only hooks for real hardware that can transmit. Default
+# OFF so the library can never drive an operational bus (see docs/safety.md).
+unstable-hardware = []
+
+[dependencies]
+milstd1553-core = { workspace = true }
+milstd1553-codec = { workspace = true, optional = true }
+irig106 = { workspace = true, optional = true }
+thiserror = { workspace = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+
+[dev-dependencies]
+milstd1553-codec = { workspace = true }
+milstd1553-core = { workspace = true, features = ["serde"] }
+milstd1553-bm = { workspace = true }
+irig106 = { workspace = true }
+serde_json = { workspace = true }

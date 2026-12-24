@@ -1,0 +1,8 @@
+V3;;;;;;;;;;;
+Name;Unit;Comment;Label[oct];SDI;Ignore SSM;MSB pos (0 based);Length;Encoding (BNR/UBNR//BCD/Enum/Disc);Enumdef;Coefficient 0;Coefficient 1
+Selected Course 1;deg;;100;;;28;13;BNR;;;0.043945313
+Selected Heading;deg;;101;;;28;13;BNR;;;0.043945313
+Selected Altitude;ft;;102;;;28;17;BNR;;;1
+Selected Airspeed;knots;;103;;;28;12;BNR;;;0.25
+Selected Vertical Speed;ft/min;;104;;;28;11;BNR;;;16
+Selected Mach;mmach;This deviates Arinc 429 definition in unit as it makes no sense in the specification;106;;;28;13;BNR;;;1

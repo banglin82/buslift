@@ -1,0 +1,28 @@
+# Example buslift-agent configuration (passive capture).
+# Run with: buslift-agent buslift-agent.example.toml
+
+[agent]
+name = "buslift-lab-01"
+passive_only = true
+
+[adapter]
+# Passive adapters only: "mock" (idle) or "replay" (golden vectors / captures).
+type = "replay"
+channel = "A"
+path = "capture.jsonl"
+
+[decode]
+validate = true
+preserve_invalid = true
+
+[offload]
+# Built-in sinks: "jsonl" / "stdout". Networked sinks are scaffolds for now.
+sink = "jsonl"
+subject = "mil1553.raw"
+batch_size = 100
+flush_interval_ms = 500
+
+[observability]
+log_format = "json"
+metrics_addr = "0.0.0.0:9100"
+otel_endpoint = "http://localhost:4317"

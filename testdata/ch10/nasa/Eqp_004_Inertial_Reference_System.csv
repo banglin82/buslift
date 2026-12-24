@@ -1,0 +1,19 @@
+V3;;;;;;;;;;;
+Name;Unit;Comment;Label[oct];SDI;Ignore SSM;MSB pos (0 based);Length;Encoding (BNR/UBNR//BCD/Enum/Disc);Enumdef;Coefficient 0;Coefficient 1
+Present Position Latitude;deg;;310;;;28;21;BNR;;;0.000171661
+Present Position Longitude;deg;;311;;;28;21;BNR;;;0.000171661
+Magnetic heading;deg;;320;;;28;16;BNR;;;0.005493164
+True Heading;deg;;314;;;28;16;BNR;;;0.005493164
+Pitch Angle;deg;;324;;;28;15;BNR;;;0.010986328
+Roll Angle;deg;;325;;;28;15;BNR;;;0.010986328
+Ground Speed;knots;;312;;;28;16;BNR;;;0.125
+Wind speed;knots;;315;;;28;9;BNR;;;1
+Wind angle;deg;;316;;;28;9;BNR;;;0.703125
+Drift Angle;deg;;321;;;28;12;BNR;;;0.087890625
+Track Angle - True;deg;;313;;;28;16;BNR;;;0.005493164
+Track Angle - Magnetic;deg;;317;;;28;16;BNR;;;0.005493164
+Cross Track Acceleration;g;;363;;;28;13;BNR;;;0.000976563
+Body Longitudinal Acceleration;g;;331;;;28;13;BNR;;;0.000976563
+Flight Path Acceleration;g;;323;;;28;13;BNR;;;0.000976563
+Vertical Acceleration;g;;364;;;28;13;BNR;;;0.000976563
+Inertial Vertical Velocity (EFI);ft/min;;365;;;28;16;BNR;;;1

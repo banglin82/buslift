@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<INSTRUMENT_PANEL TRUE_XML="true" VERSION_NUMBER="1">
+<GAUGE GAUGE_ID="de.databustools.flidas.gauge.map" HEIGHT="440.0" WIDTH="680.0" X="0.0" Y="0.0">
+<PARAMETER INDEX="0" MAPPING_ID="IRS" NAME="Present Position Latitude"/>
+<PARAMETER INDEX="1" MAPPING_ID="IRS" NAME="Present Position Longitude"/>
+<PARAMETER INDEX="2" MAPPING_ID="IRS" NAME="Magnetic heading"/>
+<GAUGE_SPECIFICS MAP_NAME="World coarse" SCALE_FACTOR="13701.948" SCALE_TYPE="km" SHOW_CITIES="true" SHOW_PROVINCES="true" SHOW_RIVERS="true"/>
+</GAUGE>
+
+<GAUGE GAUGE_ID="de.databustools.flidas.gauge.airspeedindicator" HEIGHT="220.0" WIDTH="200.0" X="680.0" Y="220.0">
+<PARAMETER INDEX="0" MAPPING_ID="ADS" NAME="True Air Speed"/>
+<GAUGE_SPECIFICS MARK_SPACING="50" MAX_MARKED_SPEED="350" MIN_MARKED_SPEED="50" PRIMARY_TICK_SPACING="NaN" SECONDARY_TICK_SPACING="NaN" VFE="84.0" VMC="NaN" VN0="250.0" VNE="300.0" VS0="34.0" VS1="45.0" VYSE="NaN"/>
+</GAUGE>
+<GAUGE GAUGE_ID="de.databustools.flidas.gauge.airspeedindicator" HEIGHT="220.0" WIDTH="200.0" X="680.0" Y="0.0">
+<PARAMETER INDEX="0" MAPPING_ID="ADS" NAME="Computed Air Speed"/>
+<GAUGE_SPECIFICS MARK_SPACING="50" MAX_MARKED_SPEED="350" MIN_MARKED_SPEED="50" PRIMARY_TICK_SPACING="NaN" SECONDARY_TICK_SPACING="NaN" VFE="84.0" VMC="NaN" VN0="250.0" VNE="300.0" VS0="34.0" VS1="45.0" VYSE="NaN"/>
+</GAUGE>
+
+<GAUGE GAUGE_ID="de.databustools.flidas.gauge.attitudeindicator" HEIGHT="200.0" WIDTH="200.0" X="680.0" Y="440.0">
+<PARAMETER INDEX="0" MAPPING_ID="IRS" NAME="Pitch Angle"/>
+<PARAMETER INDEX="1" MAPPING_ID="IRS" NAME="Roll Angle"/>
+</GAUGE>
+
+<GAUGE GAUGE_ID="de.databustools.flidas.gauge.altimeter" HEIGHT="210.0" WIDTH="180.0" X="500.0" Y="535.0">
+<PARAMETER INDEX="0" MAPPING_ID="ADS" NAME="Baro Corrected Altitude 1"/>
+</GAUGE>
+
+<GAUGE GAUGE_ID="de.databustools.flidas.gauge.compassrosegraph" HEIGHT="210.0" WIDTH="165.0" X="335.0" Y="535.0">
+<PARAMETER INDEX="0" MAPPING_ID="IRS" NAME="Magnetic heading"/>
+</GAUGE>
+<GAUGE GAUGE_ID="de.databustools.flidas.gauge.clock" HEIGHT="30.0" WIDTH="250.0" X="335.0" Y="505.0">
+<GAUGE_SPECIFICS TIME_REPRESENTATION="string.date_and_time"/>
+</GAUGE>
+<GAUGE GAUGE_ID="de.databustools.flidas.gauge.replaycontrol" HEIGHT="65.0" WIDTH="250.0" X="335.0" Y="440.0"/>
+
+<GAUGE GAUGE_ID="de.databustools.flidas.gauge.table" HEIGHT="328.0" WIDTH="335.0" X="0.0" Y="440.0">
+<PARAMETER INDEX="0" MAPPING_ID="ADS" NAME="Baro Corrected Altitude 1"/>
+<PARAMETER INDEX="1" MAPPING_ID="ADS" NAME="Baro Corrected Altitude 2"/>
+<PARAMETER INDEX="2" MAPPING_ID="ADS" NAME="Altitude Rate"/>
+<PARAMETER INDEX="3" MAPPING_ID="ADS" NAME="Computed Air Speed"/>
+<PARAMETER INDEX="4" MAPPING_ID="ADS" NAME="True Air Speed"/>
+<PARAMETER INDEX="5" MAPPING_ID="ADS" NAME="Mach"/>
+<PARAMETER INDEX="6" MAPPING_ID="IRS" NAME="Ground Speed"/>
+<PARAMETER INDEX="7" MAPPING_ID="ADS" NAME="Corrected Angle of Attack"/>
+<PARAMETER INDEX="8" MAPPING_ID="IRS" NAME="Present Position Latitude"/>
+<PARAMETER INDEX="9" MAPPING_ID="IRS" NAME="Present Position Longitude"/>
+<PARAMETER INDEX="10" MAPPING_ID="IRS" NAME="Magnetic heading"/>
+<PARAMETER INDEX="11" MAPPING_ID="IRS" NAME="Pitch Angle"/>
+<PARAMETER INDEX="12" MAPPING_ID="IRS" NAME="Roll Angle"/>
+<PARAMETER INDEX="13" MAPPING_ID="IRS" NAME="Wind speed"/>
+<PARAMETER INDEX="14" MAPPING_ID="IRS" NAME="Wind angle"/>
+<GAUGE_SPECIFICS COLUMN_HEADER="true" COLUMN_WIDTHS="152,82,53,2,0,38"/>
+</GAUGE>
+
+</INSTRUMENT_PANEL>

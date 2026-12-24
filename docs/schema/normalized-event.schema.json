@@ -1,0 +1,127 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/banglin82/buslift/docs/schema/normalized-event.schema.json",
+  "title": "NormalizedEvent",
+  "description": "Versioned normalized MIL-STD-1553C bus event emitted by buslift. Raw words are always preserved, even when decoding or validation fails.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "source",
+    "bus",
+    "timestamp_ns",
+    "event_type",
+    "raw_words",
+    "validation"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0",
+      "description": "Output schema version."
+    },
+    "source": {
+      "type": "string",
+      "description": "Capture source / adapter name."
+    },
+    "bus": {
+      "type": "string",
+      "enum": ["A", "B"],
+      "description": "Redundant bus channel."
+    },
+    "timestamp_ns": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Capture timestamp in nanoseconds since the capture epoch."
+    },
+    "event_type": {
+      "type": "string",
+      "enum": [
+        "message_observed",
+        "validation_error",
+        "word_observed",
+        "bus_idle",
+        "gap_violation",
+        "response_timeout",
+        "adapter_error"
+      ]
+    },
+    "message_type": {
+      "type": ["string", "null"],
+      "enum": [
+        "bc_to_rt",
+        "rt_to_bc",
+        "rt_to_rt",
+        "mode_without_data",
+        "mode_with_data_transmit",
+        "mode_with_data_receive",
+        "broadcast_bc_to_rt",
+        "broadcast_rt_to_rt",
+        "broadcast_mode_without_data",
+        "broadcast_mode_with_data",
+        "unknown",
+        null
+      ]
+    },
+    "rt_address": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 31
+    },
+    "subaddress": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 31
+    },
+    "direction": {
+      "type": ["string", "null"],
+      "enum": ["transmit", "receive", null]
+    },
+    "word_count": {
+      "type": ["integer", "null"],
+      "minimum": 1,
+      "maximum": 32
+    },
+    "raw_words": {
+      "type": "array",
+      "description": "Raw words as captured, hex-encoded (e.g. \"0x1842\"). Always present.",
+      "items": {
+        "type": "string",
+        "pattern": "^0x[0-9A-Fa-f]{4}$"
+      }
+    },
+    "decoded": {
+      "type": ["object", "null"],
+      "description": "Decoded fields when reconstruction succeeded.",
+      "properties": {
+        "command": { "type": ["object", "null"] },
+        "status": { "type": ["object", "null"] },
+        "data": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0, "maximum": 65535 }
+        }
+      }
+    },
+    "validation": {
+      "type": "object",
+      "required": ["valid", "warnings", "errors"],
+      "properties": {
+        "valid": { "type": "boolean" },
+        "warnings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+        "errors": { "type": "array", "items": { "$ref": "#/$defs/finding" } }
+      }
+    }
+  },
+  "$defs": {
+    "finding": {
+      "type": "object",
+      "required": ["rule", "paragraph"],
+      "properties": {
+        "rule": { "type": "string", "description": "Machine-readable rule name." },
+        "paragraph": { "type": "string", "description": "MIL-STD-1553C paragraph the rule enforces." },
+        "summary": { "type": "string" },
+        "detail": { "type": ["integer", "null"] }
+      }
+    }
+  }
+}

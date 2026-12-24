@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ICD_MAPPING VERSION_NUMBER="2">
+<CHANNEL DATA_TYPE="Arinc429" FORMAT="0" ID="16" MAPPING_ID="Arinc429Channel">
+<SUBCHANNEL ICD_FACTORY_ID="de.databustools.arinc429.csv.simple" ID="1" MAPPING_ID="IRS" URI="Eqp_004_Inertial_Reference_System.csv"/>
+<SUBCHANNEL ICD_FACTORY_ID="de.databustools.arinc429.csv.simple" ID="2" MAPPING_ID="ADS" URI="Eqp_006_Air_Data_System.csv"/>
+<SUBCHANNEL ICD_FACTORY_ID="de.databustools.arinc429.csv.simple" ID="3" MAPPING_ID="RALT" URI="Eqp_007_Radio_Altimeter.csv"/>
+<SUBCHANNEL ICD_FACTORY_ID="de.databustools.arinc429.csv.simple" ID="4" MAPPING_ID="FMC" URI="Eqp_002_Flight_Management_Computer.csv"/>
+<SUBCHANNEL ICD_FACTORY_ID="de.databustools.arinc429.csv.simple" ID="5" MAPPING_ID="ADDCS_EICAS" URI="Eqp_029_ADDCS_and_EICAS.csv"/>
+</CHANNEL>
+<INSTRUMENT_PANEL FILE_NAME="NASA_panel.panel"/>
+</ICD_MAPPING>

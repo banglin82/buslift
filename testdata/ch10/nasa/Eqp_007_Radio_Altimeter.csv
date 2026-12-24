@@ -1,0 +1,3 @@
+V3;;;;;;;;;;;
+Name;Unit;Comment;Label[oct];SDI;Ignore SSM;MSB pos (0 based);Length;Encoding (BNR/UBNR//BCD/Enum/Disc);Enumdef;Coefficient 0;Coefficient 1
+Radio Height;ft;;164;;;28;17;BNR;;;0.125

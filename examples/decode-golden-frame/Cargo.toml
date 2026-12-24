@@ -1,0 +1,22 @@
+[package]
+name = "example-decode-golden-frame"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Example: decode and validate a known MIL-STD-1553C frame"
+publish = false
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "decode-golden-frame"
+path = "src/main.rs"
+
+[dependencies]
+milstd1553-core = { workspace = true }
+milstd1553-codec = { workspace = true }
+milstd1553-validate = { workspace = true }

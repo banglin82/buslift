@@ -1,0 +1,58 @@
+[workspace]
+resolver = "2"
+members = ["crates/milstd1553-core", "crates/milstd1553-codec", "crates/milstd1553-validate", "crates/milstd1553-io", "crates/milstd1553-bm", "crates/milstd1553-offload", "crates/milstd1553-sim", "crates/irig106", "crates/arinc-429", "crates/buslift-cli", "crates/buslift-agent", "examples/decode-golden-frame", "examples/capture-to-file"]
+# The cargo-fuzz crate is its own package (libFuzzer + nightly only); keep it
+# out of the stable workspace build so `cargo build/test` stays on stable.
+exclude = ["fuzz"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "Apache-2.0"
+repository = "https://github.com/banglin82/buslift"
+authors = ["banglin82 / buslift maintainers"]
+categories = ["embedded", "parser-implementations", "aerospace"]
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_debug_implementations = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+# Pragmatic relaxations for a domain crate with many small bitfield ops.
+module_name_repetitions = "allow"
+must_use_candidate = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+
+[workspace.dependencies]
+# Internal crates
+milstd1553-core = { path = "crates/milstd1553-core", version = "0.1.0" }
+milstd1553-codec = { path = "crates/milstd1553-codec", version = "0.1.0" }
+milstd1553-validate = { path = "crates/milstd1553-validate", version = "0.1.0" }
+milstd1553-bm = { path = "crates/milstd1553-bm", version = "0.1.0" }
+milstd1553-io = { path = "crates/milstd1553-io", version = "0.1.0" }
+milstd1553-offload = { path = "crates/milstd1553-offload", version = "0.1.0" }
+milstd1553-sim = { path = "crates/milstd1553-sim", version = "0.1.0" }
+irig106 = { path = "crates/irig106", version = "0.1.0" }
+arinc-429 = { path = "crates/arinc-429", version = "0.1.0" }
+
+# Third-party
+thiserror = "2.0"
+anyhow = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+clap = { version = "4.6", features = ["derive"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time", "sync"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
+toml = "1.0"
+proptest = "1.7"
+criterion = "0.8"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

@@ -1,0 +1,3 @@
+# clippy configuration for buslift.
+# Keep the bar high but pragmatic for a domain crate with many small bitfield ops.
+msrv = "1.88"

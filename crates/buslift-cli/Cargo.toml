@@ -1,0 +1,39 @@
+[package]
+name = "buslift-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Admin and debugging CLI for the buslift MIL-STD-1553C toolkit"
+keywords = ["mil-std-1553", "1553", "cli", "avionics"]
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# `arinc429` exposes the `decode-arinc429-word` command and the ARINC 429
+# (`0x38`) statistics in `ch10-info`, enabling the matching `irig106` feature.
+# On by default; build with `--no-default-features` to drop ARINC 429 support.
+default = ["arinc429"]
+arinc429 = ["dep:arinc-429", "irig106/arinc429"]
+
+[[bin]]
+name = "buslift"
+path = "src/main.rs"
+
+[dependencies]
+milstd1553-core = { workspace = true, features = ["serde"] }
+milstd1553-codec = { workspace = true }
+milstd1553-validate = { workspace = true, features = ["serde"] }
+milstd1553-bm = { workspace = true, features = ["serde"] }
+milstd1553-io = { workspace = true, features = ["replay", "ch10"] }
+milstd1553-offload = { workspace = true }
+irig106 = { workspace = true }
+arinc-429 = { workspace = true, optional = true }
+milstd1553-sim = { workspace = true }
+clap = { workspace = true }
+anyhow = { workspace = true }
+serde_json = { workspace = true }

@@ -1,0 +1,42 @@
+[package]
+name = "buslift-agent"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Long-running passive capture daemon for the buslift MIL-STD-1553C toolkit"
+keywords = ["mil-std-1553", "1553", "daemon", "avionics"]
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "buslift-agent"
+path = "src/main.rs"
+
+[features]
+default = []
+# Prometheus metrics endpoint (scaffold).
+metrics = []
+# OpenTelemetry trace export (scaffold).
+otel = []
+
+[dependencies]
+milstd1553-core = { workspace = true, features = ["serde"] }
+milstd1553-bm = { workspace = true, features = ["serde"] }
+milstd1553-io = { workspace = true, features = ["replay", "ch10"] }
+milstd1553-offload = { workspace = true }
+tokio = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+toml = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[dev-dependencies]
+tempfile = "3"
+milstd1553-codec = { workspace = true }

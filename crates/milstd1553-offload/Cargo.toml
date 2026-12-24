@@ -1,0 +1,44 @@
+[package]
+name = "milstd1553-offload"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Pluggable offload sinks for normalized MIL-STD-1553C events (jsonl/file; NATS/Kafka/gRPC/S3 scaffolds)"
+keywords = ["mil-std-1553", "1553", "offload", "telemetry"]
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["std"]
+std = ["milstd1553-core/std", "milstd1553-validate/std"]
+# Sink backends. The jsonl/file sinks are always available; the networked
+# sinks are scaffolds with clear TODO integration boundaries.
+nats = []
+kafka = []
+grpc = []
+s3 = []
+http = []
+# OpenTelemetry tracing hooks (scaffold).
+otel = []
+
+[dependencies]
+milstd1553-core = { workspace = true, features = ["serde"] }
+milstd1553-validate = { workspace = true, features = ["serde"] }
+milstd1553-codec = { workspace = true }
+irig106 = { workspace = true }
+thiserror = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+milstd1553-core = { workspace = true, features = ["serde"] }
+criterion = { workspace = true }
+
+[[bench]]
+name = "route"
+harness = false

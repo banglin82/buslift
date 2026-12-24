@@ -1,0 +1,44 @@
+<html>
+<body>
+<p><b>There was am update on 1st October 2025</b></p>
+	<p>
+		Customers are requesting test data from time to time. Often no public domain data is available. To overcome this some public domain test data has been converted to a valid CH10 file.
+	</p>
+	<p>
+		The original data is from a big number of recordings from a four engine short haul regional aircraft. The original data can be found on a <a href="https://data.nasa.gov/dataset/Flight-Data-For-Tail-687/a5f6-xa73">NASA website</a>.
+		The data made available here is a flight from the 14th September 2001 from Mineapolis - Saint Paul International Airport to Cincinnati / Northern Kentucky International Airport. The flight itself lasts 1:30 hours while the recording is about 1:50 hours.
+	</p>
+	
+	<p>
+		The data has been converted to ARINC 429 using standard parameter definitions for these equipments:
+	</p>
+	<ul>
+		<li>002: Flight Management Computer</li>
+		<li>004: Inertial Reference System</li>
+		<li>006: Air Data System</li>
+		<li>007: Radio Altimeter</li>
+		<li>029: ADDCS and EICAS</li>
+	</ul>
+	<p>
+		Not all available data has been converted but may be in further releases. The sampling rate of parameters is 16, 8, 4, 2 or 1 times per second.
+	</p>
+	<p>
+		The CH10 file comes with five FLIDAS ICD files describing the contained parameters. The files are CSV files so everyone should be able to read it and use the data also without FLIDAS. Note that the parameter length
+		includes the sign bit. The data set also contains a FLIDAS ICD mapping file which associates the ICDs with the according Arinc 429 subchannels. Another part of the data set is a FLIDAS instrument panel file offering
+		some visualization of the parameters using maps, attitude indicator, airspeed indicator etc.
+		ICD mapping, ICD and instrument panel files are supposed to reside in the same directory.
+	</p>
+	<p>
+		For properly using the FLIDAS ICDs you need to make sure you use a "." as decimal separator. You could do this by using an English (US) localization for example (in FLIDAS: Window > Preferences > General > Locale)
+		or adapting the CSV files manually.
+	<p>
+	<p>
+		You can download the dataset <a href="https://www.databustools.de/downloads/CH10_sample_data_02.zip">here</a> (about 3-4 MB).
+	</p>
+	
+	<p>
+		For those interested: The data was converted using the <a href="https://www.databustools.de/IRIG106/XMLCH10mapping.html">XML CH10 Mapping</a> defined in the CH10 Programmers Handbook (RCC document 123-16) appendix P/Q (or RCC 123-20 appendix Q/R) and implemented even in the free FLIDAS version.
+		The original Matlab data was extracted to CSV files. These were loaded from a custom Java program that created the XML file which was then converted to CH10 using FLIDAS.
+	</p>
+</body>
+</html>

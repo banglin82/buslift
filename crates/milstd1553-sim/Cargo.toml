@@ -1,0 +1,38 @@
+[package]
+name = "milstd1553-sim"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "Deterministic fixtures and property-based generators for MIL-STD-1553C traffic"
+keywords = ["mil-std-1553", "1553", "simulation", "proptest"]
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = ["std"]
+std = ["milstd1553-core/std", "milstd1553-codec/std"]
+# Property-based generators (proptest strategies).
+proptest = ["dep:proptest"]
+
+[dependencies]
+irig106 = { workspace = true }
+milstd1553-core = { workspace = true }
+milstd1553-codec = { workspace = true }
+thiserror = { workspace = true }
+proptest = { workspace = true, optional = true }
+
+[dev-dependencies]
+milstd1553-bm = { workspace = true }
+milstd1553-validate = { workspace = true }
+milstd1553-offload = { workspace = true }
+proptest = { workspace = true }
+criterion = { workspace = true }
+
+[[bench]]
+name = "import"
+harness = false

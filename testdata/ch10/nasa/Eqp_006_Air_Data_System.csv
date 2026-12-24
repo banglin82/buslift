@@ -1,0 +1,18 @@
+V3;;;;;;;;;;;
+Name;Unit;Comment;Label[oct];SDI;Ignore SSM;MSB pos (0 based);Length;Encoding (BNR/UBNR//BCD/Enum/Disc);Enumdef;Coefficient 0;Coefficient 1
+Altitude (1013.25 mb);ft;;203;;;28;18;BNR;;;1
+Baro Corrected Altitude 1;ft;;204;;;28;18;BNR;;;1
+Baro Corrected Altitude 2;ft;;220;;;28;18;BNR;;;1
+Altitude Rate;ft/min;;212;;;28;12;BNR;;;16
+Computed Air Speed;knots;;206;;;28;15;BNR;;;0.0625
+True Air Speed;knots;;210;;;28;16;BNR;;;0.0625
+Mach;mach;;205;;;28;17;BNR;;;0.0000625
+Maximum Allowable Airspeed;knots;;207;;;28;13;BNR;;;0.25
+Indicated Angle of Attack;deg;;221;;;28;13;BNR;;;0.043945313
+Corrected Angle of Attack;deg;;241;;;28;13;BNR;;;0.043945313
+Static Air Temperature;deg C;;213;;;28;12;BNR;;;0.25
+Total Air Temperature;deg C;;211;;;28;12;BNR;;;0.25
+Total Pressure;mb;;242;;;28;17;BNR;;;0.03125
+Impacted Pressure;mb;;215;;;28;15;BNR;;;0.03125
+Static Pressure, Corrected (In.Hg.);in HG;;217;;;28;17;BNR;;;0.000976563
+Average Static Pressure;mb;;246;;;28;17;BNR;;;0.03125

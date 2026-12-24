@@ -1,0 +1,34 @@
+[package]
+name = "irig106"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+description = "IRIG 106 Chapter 11 packet framing: header, secondary header, trailer, and a bounds-safe packet reader (no-panic, forbid(unsafe))"
+keywords = ["irig-106", "chapter-11", "telemetry", "1553", "parser"]
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# `arinc429` wires IRIG 106 Chapter 11 ARINC 429 (data type 0x38) decoding,
+# pulling in the `arinc-429` word codec. It is on by default so `ch10-info` and
+# the body dispatch decode 0x38 out of the box; building with
+# `--no-default-features` drops the dependency and 0x38 falls back to
+# `PacketBody::Unparsed`.
+default = ["arinc429"]
+arinc429 = ["dep:arinc-429"]
+
+[dependencies]
+thiserror = { workspace = true }
+arinc-429 = { workspace = true, optional = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+
+[[bench]]
+name = "ch10_parse"
+harness = false

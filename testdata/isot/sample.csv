@@ -1,0 +1,9 @@
+# Synthetic ISOT-format MIL-STD-1553 sample (see testdata/README.md).
+# Columns follow the ISOT "raw" dataset schema; status words are given as
+# 16-bit hex values and absent fields as NA. This file is NOT ISOT data; it is
+# a small hand-authored fixture conforming to the published column layout.
+timestamp,modeCode,channel,connType,sa,ssa,da,dsa,wc,modeCodeValue,txSts,rxSts,dw0,dw1,dw2,malicious
+0.001000,FALSE,A,BC2RT,NA,NA,3,12,2,NA,NA,0x1800,0x1111,0x2222,NA,FALSE
+0.002000,FALSE,A,RT2BC,5,1,NA,NA,2,NA,0x2800,NA,0xAAAA,0x5555,NA,FALSE
+0.003000,FALSE,A,RT2RT,9,3,7,2,1,NA,0x4800,0x3800,0xDEAD,NA,NA,TRUE
+0.004000,TRUE,A,MODE,10,NA,NA,NA,NA,2,0x5000,NA,NA,NA,NA,FALSE

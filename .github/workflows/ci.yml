@@ -1,0 +1,125 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-D warnings"
+
+jobs:
+  test:
+    name: fmt + clippy + test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Format check
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked
+
+      - name: Build
+        run: cargo build --workspace --locked
+
+      - name: Test
+        run: cargo test --workspace --locked
+
+      - name: Property tests
+        run: cargo test -p milstd1553-sim --features proptest --locked
+
+      - name: Benchmarks (compile only)
+        run: cargo bench --workspace --no-run --locked
+
+      - name: Docs
+        run: cargo doc --workspace --no-deps --locked
+        env:
+          RUSTDOCFLAGS: "-D warnings"
+
+  supply-chain:
+    name: cargo-deny + audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@1.100.1
+
+      # Pinned to a cargo-deny release compatible with the toolchain and
+      # installed as a prebuilt binary (no Docker, so no registry flakes).
+      - name: Install cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny@0.17.0
+
+      # License / banned-crate / source policy from deny.toml. The advisories
+      # check is handled by cargo-audit below; this cargo-deny release cannot
+      # parse CVSS 4.0 entries in the current RUSTSEC database.
+      - name: cargo-deny (licenses, bans, sources)
+        run: cargo deny check licenses bans sources
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+
+      # Advisory: report RUSTSEC advisories without failing the build while the
+      # foundation stabilizes.
+      - name: cargo-audit
+        run: cargo audit || true
+
+  fuzz:
+    name: cargo-fuzz (build + smoke)
+    runs-on: ubuntu-latest
+    # cargo-fuzz needs nightly + libFuzzer; the `fuzz` crate is excluded from
+    # the stable workspace, so this is its own job.
+    env:
+      # cargo-fuzz manages its own sanitizer RUSTFLAGS; don't force -D warnings
+      # onto the instrumented build.
+      RUSTFLAGS: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install nightly toolchain
+        uses: dtolnay/rust-toolchain@nightly
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "fuzz"
+
+      - name: Install cargo-fuzz
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+
+      # Explicit `+nightly` overrides the repo's rust-toolchain.toml (pinned to
+      # stable); cargo-fuzz requires nightly for the sanitizer build.
+      #
+      # Pin the fuzz target to the gnu host triple. The prebuilt cargo-fuzz
+      # from install-action is a musl-static binary, so it would otherwise
+      # default the fuzz target to x86_64-unknown-linux-musl (its own build
+      # triple) and fail needing a musl g++ cross-compiler.
+      - name: Build fuzz targets
+        run: cargo +nightly fuzz build --target x86_64-unknown-linux-gnu
+
+      # Short smoke run of each target to catch regressions in the no-panic
+      # parser contract. Not an exhaustive campaign — bounded by time/runs.
+      - name: Smoke-run fuzz targets
+        run: |
+          for t in fuzz_decode_word fuzz_ch10 fuzz_isot_csv fuzz_bgu_csv; do
+            echo "::group::$t"
+            cargo +nightly fuzz run --target x86_64-unknown-linux-gnu "$t" -- -runs=50000 -max_total_time=30
+            echo "::endgroup::"
+          done

@@ -1,0 +1,10 @@
+# Synthetic BGU/Mendeley "RT Spoofing" MIL-STD-1553 sample (see testdata/README.md).
+# Non-sequential form: message time (ms), mode flag, channel, communication
+# type, T/R bit, addressed RT + subaddress, word count, 16-bit status word,
+# data words, and the attack label (0 benign / 1 attack). This file is NOT the
+# Mendeley dataset; it is a small hand-authored fixture conforming to the
+# published field layout.
+time,mode,channel,commType,tr,rt,sa,wc,status,dw0,dw1,label
+1.000,FALSE,A,BC2RT,receive,3,12,2,0x1800,0x1111,0x2222,0
+2.000,FALSE,A,RT2BC,transmit,5,1,2,0x2800,0xAAAA,0x5555,0
+3.000,FALSE,A,RT2BC,transmit,7,2,1,0x3800,0xBEEF,NA,1
