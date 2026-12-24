@@ -158,14 +158,18 @@ fn bnr_bits(encoding: &str, m0: u8, len: u8) -> Result<(u8, u8, bool)> {
     }
     if encoding == "UBNR" {
         let msb = m0.checked_add(1).context("MSB pos overflow")?;
-        let lsb = (m0 + 2)
+        let lsb = m0
+            .checked_add(2)
+            .context("MSB pos overflow")?
             .checked_sub(len)
             .context("Length exceeds MSB pos")?;
         Ok((msb, lsb, false))
     } else {
         // Signed BNR: sign occupies on-wire bit m0+1; magnitude MSB = m0 (1-based).
         let msb = m0;
-        let lsb = (m0 + 2)
+        let lsb = m0
+            .checked_add(2)
+            .context("MSB pos overflow")?
             .checked_sub(len)
             .context("Length exceeds MSB pos")?;
         Ok((msb, lsb, true))
@@ -193,4 +197,18 @@ pub fn load_many(paths: &[String]) -> Result<Icd> {
         }
     }
     Ok(icd)
+}
+
+#[cfg(all(test, feature = "arinc429"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bnr_bits_rejects_overflowing_msb_pos() {
+        for encoding in ["BNR", "UBNR"] {
+            for m0 in [254, 255] {
+                assert!(bnr_bits(encoding, m0, 8).is_err(), "{encoding} {m0}");
+            }
+        }
+    }
 }

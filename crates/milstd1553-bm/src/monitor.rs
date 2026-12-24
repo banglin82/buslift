@@ -11,6 +11,8 @@
 //! at the 1 Mbit/s bus rate (§4.3.3.3, §4.3.3.4) to estimate word-end times
 //! from the per-word capture timestamps.
 //!
+//! Bus A, bus B and unattributed traffic are reconstructed independently.
+//!
 //! Known limitation: RT-to-RT transfers (§4.3.3.6.3), which place two command
 //! words back-to-back, are reconstructed on a best-effort basis; the second
 //! command is treated as the start of a new message.
@@ -20,7 +22,9 @@ use milstd1553_core::{
     BusId, CommandWord, DataWord, Message, MessageType, StatusWord, SyncType, Timestamp,
     TimestampedMessage, TimestampedWord, TransmitReceive,
 };
-use milstd1553_validate::{Rule, validate_message, validate_raw_word, validate_response_time};
+use milstd1553_validate::{
+    Finding, Rule, ValidationReport, validate_message, validate_raw_word, validate_response_time,
+};
 
 use crate::event::{BmEvent, ErrorContext};
 
@@ -54,12 +58,32 @@ struct Pending {
     bus: BusId,
 }
 
-/// Passive bus monitor (§4.4.4). Feed it words with [`BusMonitor::push`].
+/// Reconstruction state of one bus channel.
 #[derive(Debug)]
-pub struct BusMonitor {
+struct BusChannelState {
     state: State,
     pending: Option<Pending>,
     last_word_end: Option<Timestamp>,
+}
+
+/// End time of a word starting at `start`.
+fn word_end(start: Timestamp) -> Timestamp {
+    Timestamp::from_nanos(start.as_nanos().saturating_add(WORD_DURATION_NS))
+}
+
+/// Report for a word that does not fit where it appears in the protocol.
+fn unexpected_word_report(tw: TimestampedWord) -> ValidationReport {
+    let mut report = validate_raw_word(&tw.word);
+    report.push(Finding::error(Rule::SyncCategory));
+    report
+}
+
+/// Passive bus monitor (§4.4.4). Feed it words with [`BusMonitor::push`].
+#[derive(Debug)]
+pub struct BusMonitor {
+    a: BusChannelState,
+    b: BusChannelState,
+    unknown: BusChannelState,
 }
 
 impl Default for BusMonitor {
@@ -73,14 +97,43 @@ impl BusMonitor {
     #[must_use]
     pub fn new() -> Self {
         Self {
+            a: BusChannelState::new(),
+            b: BusChannelState::new(),
+            unknown: BusChannelState::new(),
+        }
+    }
+
+    /// Feed one captured word; returns the events it produced.
+    pub fn push(&mut self, tw: TimestampedWord) -> Vec<BmEvent> {
+        let channel = match tw.bus {
+            BusId::A => &mut self.a,
+            BusId::B => &mut self.b,
+            BusId::Unknown => &mut self.unknown,
+        };
+        channel.push(tw)
+    }
+
+    /// Abort any incomplete messages, e.g. at the end of a capture, and emit
+    /// them flagged with [`Rule::MessageFormat`].
+    pub fn flush(&mut self) -> Vec<BmEvent> {
+        let mut events = Vec::new();
+        for channel in [&mut self.a, &mut self.b, &mut self.unknown] {
+            channel.abort_pending(&mut events);
+        }
+        events
+    }
+}
+
+impl BusChannelState {
+    fn new() -> Self {
+        Self {
             state: State::Idle,
             pending: None,
             last_word_end: None,
         }
     }
 
-    /// Feed one captured word; returns the events it produced.
-    pub fn push(&mut self, tw: TimestampedWord) -> Vec<BmEvent> {
+    fn push(&mut self, tw: TimestampedWord) -> Vec<BmEvent> {
         let mut events = vec![BmEvent::WordObserved { word: tw }];
 
         // §4.4.1.1d: every word must satisfy odd parity. Flag, but keep the
@@ -103,9 +156,7 @@ impl BusMonitor {
             }
         }
 
-        self.last_word_end = Some(Timestamp::from_nanos(
-            tw.timestamp.as_nanos() + WORD_DURATION_NS,
-        ));
+        self.last_word_end = Some(word_end(tw.timestamp));
         events
     }
 
@@ -114,7 +165,7 @@ impl BusMonitor {
             // Orphan data word with no preceding command.
             events.push(BmEvent::ValidationError {
                 context: ErrorContext::IncompleteMessage,
-                validation: validate_raw_word(&tw.word),
+                validation: unexpected_word_report(tw),
             });
             return;
         }
@@ -138,7 +189,7 @@ impl BusMonitor {
         let Ok(command) = decode_command(tw.word.value) else {
             return;
         };
-        let command_end = Timestamp::from_nanos(tw.timestamp.as_nanos() + WORD_DURATION_NS);
+        let command_end = word_end(tw.timestamp);
         let is_broadcast = command.is_broadcast();
 
         let mut pending = Pending {
@@ -249,7 +300,7 @@ impl BusMonitor {
             self.abort_pending(events);
             events.push(BmEvent::ValidationError {
                 context: ErrorContext::IncompleteMessage,
-                validation: validate_raw_word(&tw.word),
+                validation: unexpected_word_report(tw),
             });
             self.state = State::Idle;
             return;
@@ -308,8 +359,8 @@ impl BusMonitor {
 
     fn abort_pending(&mut self, events: &mut Vec<BmEvent>) {
         if let Some(p) = self.pending.take() {
-            let mut report = milstd1553_validate::ValidationReport::new();
-            report.push(milstd1553_validate::Finding::error(Rule::MessageFormat));
+            let mut report = ValidationReport::new();
+            report.push(Finding::error(Rule::MessageFormat));
             let message = Self::build_message(p);
             events.push(BmEvent::MessageObserved {
                 message,

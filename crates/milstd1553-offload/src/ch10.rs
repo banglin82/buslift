@@ -8,10 +8,10 @@
 //! [`crate::Batcher`] and [`crate::RouterSink`] wrappers because it implements
 //! the same [`Sink`] trait.
 //!
-//! The recording is assembled in memory by [`irig106::Ch10Writer`] and written
-//! out to the wrapped [`Write`] on [`Sink::flush`] (and when the sink is
-//! dropped via [`Ch10Sink::finish`]). Raw words are preserved verbatim
-//! (including malformed traffic) so the no-discard contract holds.
+//! Packets are assembled in memory by [`irig106::Ch10Writer`] and written out
+//! to the wrapped [`Write`] on [`Sink::flush`], [`Ch10Sink::finish`], or
+//! (best effort) on drop. Raw words are preserved verbatim (including
+//! malformed traffic) so the no-discard contract holds.
 
 use std::io::Write;
 
@@ -31,14 +31,15 @@ const DEFAULT_TMATS: &str = "G\\106:11;\r\nG\\DSI\\N:1;\r\nR-1\\TK1-1:1553IN;\r\
 /// Writes normalized events as a Chapter 10 recording to an inner writer.
 #[derive(Debug)]
 pub struct Ch10Sink<W: Write> {
-    writer: W,
+    /// `None` only after [`Ch10Sink::finish`] has handed the writer back.
+    writer: Option<W>,
     builder: Ch10Writer,
     channel_id: u16,
     tmats: String,
     /// Set once the TMATS + first time packet have been emitted (§10.6.2).
     started: bool,
-    /// Bytes of the in-memory recording already flushed to the inner writer.
-    written_len: usize,
+    /// Drained packet bytes not yet accepted by the inner writer.
+    unwritten: Vec<u8>,
 }
 
 impl<W: Write> Ch10Sink<W> {
@@ -50,12 +51,12 @@ impl<W: Write> Ch10Sink<W> {
     /// Wrap a writer, recording 1553 traffic on `channel_id`.
     pub fn with_channel(writer: W, channel_id: u16) -> Self {
         Self {
-            writer,
+            writer: Some(writer),
             builder: Ch10Writer::new().with_checksum(ChecksumType::Sixteen),
             channel_id,
             tmats: DEFAULT_TMATS.to_string(),
             started: false,
-            written_len: 0,
+            unwritten: Vec::new(),
         }
     }
 
@@ -102,20 +103,6 @@ impl<W: Write> Ch10Sink<W> {
         }
     }
 
-    /// Write any not-yet-flushed packet bytes to the inner writer. The builder
-    /// retains the whole recording so per-channel sequence numbers stay
-    /// continuous across flushes (§11.2.1.1f); only the new suffix is written.
-    fn write_out(&mut self) -> Result<(), SinkError> {
-        let bytes = self.builder.as_bytes();
-        if self.written_len < bytes.len() {
-            self.writer
-                .write_all(&bytes[self.written_len..])
-                .map_err(|e| SinkError::Transient(e.to_string()))?;
-            self.written_len = bytes.len();
-        }
-        Ok(())
-    }
-
     /// Finish the recording: write any remaining packets and flush the inner
     /// writer. Returns the inner writer.
     ///
@@ -123,7 +110,15 @@ impl<W: Write> Ch10Sink<W> {
     /// Returns a [`SinkError`] if writing or flushing fails.
     pub fn finish(mut self) -> Result<W, SinkError> {
         self.flush()?;
-        Ok(self.writer)
+        self.writer
+            .take()
+            .ok_or_else(|| SinkError::Permanent("writer already taken".to_string()))
+    }
+}
+
+impl<W: Write> Drop for Ch10Sink<W> {
+    fn drop(&mut self) {
+        let _ = self.flush();
     }
 }
 
@@ -142,8 +137,19 @@ impl<W: Write> Sink for Ch10Sink<W> {
     }
 
     fn flush(&mut self) -> Result<(), SinkError> {
-        self.write_out()?;
-        self.writer
+        let Some(writer) = self.writer.as_mut() else {
+            return Ok(());
+        };
+        // The builder gives up its bytes so memory stays bounded; they are
+        // held here until written so a failed write can be retried.
+        self.unwritten.append(&mut self.builder.drain_bytes());
+        if !self.unwritten.is_empty() {
+            writer
+                .write_all(&self.unwritten)
+                .map_err(|e| SinkError::Transient(e.to_string()))?;
+            self.unwritten = Vec::new();
+        }
+        writer
             .flush()
             .map_err(|e| SinkError::Transient(e.to_string()))
     }
@@ -250,6 +256,53 @@ mod tests {
             "channel sequence must stay continuous"
         );
         assert_eq!(report.ms1553_packet_count, 3);
+    }
+
+    #[test]
+    fn flush_releases_buffered_bytes() {
+        let mut sink = Ch10Sink::new(Vec::new());
+        sink.send(&sample_event(1_000, BusId::A)).unwrap();
+        assert!(!sink.builder.is_empty());
+        sink.flush().unwrap();
+        assert!(sink.builder.is_empty());
+        assert_eq!(sink.unwritten.len(), 0);
+    }
+
+    #[test]
+    fn drop_writes_buffered_packets() {
+        let mut buf = Vec::new();
+        {
+            let mut sink = Ch10Sink::new(&mut buf);
+            sink.send(&sample_event(1_000, BusId::A)).unwrap();
+        }
+        assert_eq!(Ch10File::new(&buf).scan().ms1553_packet_count, 1);
+    }
+
+    #[test]
+    fn failed_write_is_retried_on_next_flush() {
+        #[derive(Default)]
+        struct FailOnce {
+            failed: bool,
+            out: Vec<u8>,
+        }
+        impl Write for FailOnce {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                if !self.failed {
+                    self.failed = true;
+                    return Err(std::io::Error::other("transient"));
+                }
+                self.out.write(buf)
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let mut sink = Ch10Sink::new(FailOnce::default());
+        sink.send(&sample_event(1_000, BusId::A)).unwrap();
+        assert!(sink.flush().is_err());
+        let out = sink.finish().unwrap().out;
+        assert_eq!(Ch10File::new(&out).scan().ms1553_packet_count, 1);
     }
 
     #[test]

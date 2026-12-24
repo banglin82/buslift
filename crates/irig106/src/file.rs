@@ -386,16 +386,12 @@ impl Ch10Writer {
     /// RTC→absolute correlation through an IEEE-1588 secondary header
     /// (§10.6.2, §11.2.1.2).
     ///
-    /// The body carries the absolute time as a compact `(seconds, nanoseconds)`
-    /// payload after a zero CSDW. The canonical Time Format 1 body decoder is
-    /// owned by the body module; this writer's recordings stay readable via the
-    /// secondary header.
+    /// The body is the UTC date and time in the BCD "day, month, and year"
+    /// layout (§11.2.3.2, Figure 11-14), at 10 ms resolution, with the
+    /// real-time-clock format and internal time source.
     pub fn push_time_packet(&mut self, channel_id: u16, rtc: u64, absolute_time: AbsoluteTime) {
         let (seconds, nanoseconds) = Self::split_seconds_nanos(absolute_time);
-        let mut body = Vec::with_capacity(12);
-        body.extend_from_slice(&0u32.to_le_bytes()); // channel-specific data word
-        body.extend_from_slice(&seconds.to_le_bytes());
-        body.extend_from_slice(&nanoseconds.to_le_bytes());
+        let body = time_format_1_body(seconds, nanoseconds);
         let seq = self.take_seq(channel_id);
         let writer = PacketWriter::new(channel_id, data_type::TIME_FORMAT_1, rtc, body)
             .with_sequence_number(seq)
@@ -436,7 +432,13 @@ impl Ch10Writer {
         writer.write_to(&mut self.out);
     }
 
-    /// Whether nothing has been written yet.
+    /// Remove and return the bytes assembled so far. Per-channel sequence
+    /// numbers carry over to subsequent packets.
+    pub fn drain_bytes(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.out)
+    }
+
+    /// Whether nothing is currently buffered.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.out.is_empty()
@@ -461,9 +463,60 @@ impl Ch10Writer {
     }
 }
 
+/// Gregorian `(year, month, day)` for a day count since 1970-01-01
+/// (Howard Hinnant's `civil_from_days`, restricted to non-negative days).
+fn civil_from_days(days: u64) -> (u64, u64, u64) {
+    let z = days + 719_468;
+    let era = z / 146_097;
+    let doe = z % 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + u64::from(month <= 2);
+    (year, month, day)
+}
+
+/// Pack decimal digits, least significant first, into 4-bit BCD nibbles.
+fn bcd(value: u64) -> u16 {
+    (0..4u32).fold(0, |word, i| {
+        let digit = u16::try_from(value / 10u64.pow(i) % 10).unwrap_or(0);
+        word | (digit << (4 * i))
+    })
+}
+
+/// Time Data Format 1 body: CSDW plus four BCD words (§11.2.3.2, Figure 11-14).
+fn time_format_1_body(seconds: u64, nanoseconds: u32) -> Vec<u8> {
+    const DATE_DAY_MONTH_YEAR: u32 = 1 << 9;
+    const LEAP_YEAR: u32 = 1 << 8;
+    const FORMAT_REAL_TIME_CLOCK: u32 = 0x3 << 4;
+
+    let (year, month, day) = civil_from_days(seconds / 86_400);
+    let leap = year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400));
+    let csdw = DATE_DAY_MONTH_YEAR | FORMAT_REAL_TIME_CLOCK | if leap { LEAP_YEAR } else { 0 };
+
+    let of_day = seconds % 86_400;
+    let centiseconds = u64::from(nanoseconds / 10_000_000);
+    let words = [
+        bcd(centiseconds) | (bcd(of_day % 60) << 8),
+        bcd(of_day / 60 % 60) | (bcd(of_day / 3600) << 8),
+        bcd(day) | (bcd(month) << 8),
+        bcd(year),
+    ];
+
+    let mut body = Vec::with_capacity(12);
+    body.extend_from_slice(&csdw.to_le_bytes());
+    for word in words {
+        body.extend_from_slice(&word.to_le_bytes());
+    }
+    body
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::body::time_pkt::{TimeBody, TimeFormat, TimeOfYear, TimeSource};
     use crate::ms1553::BlockStatusWord;
     use crate::packet::HEADER_LEN;
 
@@ -498,6 +551,66 @@ mod tests {
             Some(epoch),
         );
         w.into_bytes()
+    }
+
+    fn time_body_for(nanos: i128) -> TimeBody {
+        let mut w = Ch10Writer::new();
+        w.push_time_packet(1, 0, AbsoluteTime::from_nanos(nanos));
+        let bytes = w.into_bytes();
+        let packet = Ch10File::new(&bytes).packets().next().unwrap();
+        TimeBody::parse(packet.body()).unwrap()
+    }
+
+    #[test]
+    fn time_packet_body_is_bcd_day_month_year() {
+        let body = time_body_for(1_700_000_000_450_000_000);
+        assert_eq!(body.format, TimeFormat::RealTimeClock);
+        assert_eq!(body.source, TimeSource::Internal);
+        assert!(!body.leap_year);
+        assert_eq!(
+            body.time,
+            TimeOfYear::DayMonthYear {
+                day: 14,
+                month: 11,
+                year: 2023,
+                hours: 22,
+                minutes: 13,
+                seconds: 20,
+                milliseconds: 450,
+            }
+        );
+    }
+
+    #[test]
+    fn time_packet_body_handles_leap_day() {
+        // 2024-02-29 23:59:59.990 UTC.
+        let body = time_body_for(1_709_251_199_990_000_000);
+        assert!(body.leap_year);
+        assert_eq!(
+            body.time,
+            TimeOfYear::DayMonthYear {
+                day: 29,
+                month: 2,
+                year: 2024,
+                hours: 23,
+                minutes: 59,
+                seconds: 59,
+                milliseconds: 990,
+            }
+        );
+    }
+
+    #[test]
+    fn drain_bytes_keeps_sequence_numbers() {
+        let mut w = Ch10Writer::new();
+        w.push_tmats(1, 0, "a");
+        let mut bytes = w.drain_bytes();
+        assert!(w.is_empty());
+        w.push_tmats(1, 0, "b");
+        bytes.extend(w.drain_bytes());
+        let report = Ch10File::new(&bytes).scan();
+        assert_eq!(report.packet_count, 2);
+        assert_eq!(report.sequence_gaps, 0);
     }
 
     #[test]
