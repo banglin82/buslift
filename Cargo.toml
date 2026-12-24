@@ -52,6 +52,9 @@ tracing-subscriber = { version = "0.3", features = ["json", "env-filter"] }
 toml = "1.0"
 proptest = "1.7"
 criterion = "0.8"
+ciborium = "0.2.2"
+prost = "0.14.3"
+async-nats = { version = "0.50.0", default-features = false, features = ["ring", "nkeys", "nuid"] }
 
 [profile.release]
 lto = "thin"

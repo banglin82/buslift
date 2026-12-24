@@ -5,8 +5,8 @@ validation, and offload to external processing systems.
 
 `buslift` retrieves MIL-STD-1553 bus traffic from hardware adapters, decodes and
 validates it against MIL-STD-1553C, normalizes it into versioned structured
-records, and offloads those records to downstream systems (file/JSONL today;
-NATS/Kafka/gRPC/HTTP/S3 scaffolded).
+records, and offloads those records to downstream systems (file/JSONL,
+Chapter 10 and NATS today; Kafka/gRPC/HTTP/S3 scaffolded).
 
 > **Safety first.** The default build is **passive, read-only** bus monitoring.
 > Any transmit / bus-controller capability is feature-gated
@@ -83,7 +83,7 @@ malformed traffic is discarded.
 
 ### Roadmap (not in the initial foundation)
 
-- Full NATS/Kafka/gRPC/HTTP/S3 sink bodies (currently scaffolded).
+- Full Kafka/gRPC/HTTP/S3 sink bodies (currently scaffolded).
 - `cargo-fuzz` harnesses, `criterion` benchmarks.
 - RT-to-RT validation, broadcast edge cases, dynamic bus control.
 - Prometheus `/metrics` endpoint and OpenTelemetry export in the agent.

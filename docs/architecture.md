@@ -58,7 +58,8 @@ no knowledge of either end.
    with `Batcher`, `DeadLetterSink`, and `RetryPolicy` (exponential backoff) as
    composable wrappers. `FilterSink`/`RouterSink` break one capture out into
    isolated streams (by `StreamKey`: bus/RT/subaddress/message type).
-   NATS/Kafka/gRPC/HTTP/S3 are feature-gated scaffolds that currently return
+   `NatsSink` (feature `nats`) publishes live and `TeeSink` duplicates a stream
+   into two sinks. Kafka/gRPC/HTTP/S3 are feature-gated scaffolds that currently return
    `SinkError::NotImplemented`. `Ch10Sink` writes the event stream out as an
    IRIG-106 Chapter 10 recording.
 

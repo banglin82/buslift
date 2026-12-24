@@ -28,7 +28,7 @@ otel = []
 milstd1553-core = { workspace = true, features = ["serde"] }
 milstd1553-bm = { workspace = true, features = ["serde"] }
 milstd1553-io = { workspace = true, features = ["replay", "ch10"] }
-milstd1553-offload = { workspace = true }
+milstd1553-offload = { workspace = true, features = ["nats"] }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -40,3 +40,4 @@ tracing-subscriber = { workspace = true }
 [dev-dependencies]
 tempfile = "3"
 milstd1553-codec = { workspace = true }
+irig106 = { workspace = true }

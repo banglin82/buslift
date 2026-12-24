@@ -16,11 +16,26 @@ validate = true
 preserve_invalid = true
 
 [offload]
-# Built-in sinks: "jsonl" / "stdout". Networked sinks are scaffolds for now.
+# Sinks: "jsonl" / "stdout", "ch10" (needs ch10_path) or "nats".
 sink = "jsonl"
-subject = "mil1553.raw"
 batch_size = 100
 flush_interval_ms = 500
+# Also archive every event to a Chapter 10 recording, alongside any sink. An
+# existing non-empty file is never overwritten.
+# ch10_archive_path = "archive.ch10"
+# Recording written when sink = "ch10".
+# ch10_path = "capture.ch10"
+
+# Live streaming (sink = "nats").
+# nats_url = "nats://127.0.0.1:4222"
+# subject = "mil1553.raw"
+# Payload format: "json" (default), "cbor" or "protobuf". Protobuf consumers
+# use docs/schema/normalized-event.proto. Every message carries Content-Type,
+# X-Buslift-Schema-Version, X-Buslift-Source and X-Buslift-Bus headers.
+# encoding = "protobuf"
+# Publish each stream to <subject>.<key>: "bus", "rt", "subaddress" or
+# "message_type".
+# split_by = "rt"
 
 [observability]
 log_format = "json"

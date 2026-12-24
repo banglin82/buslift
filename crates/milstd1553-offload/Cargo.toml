@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
-description = "Pluggable offload sinks for normalized MIL-STD-1553C events (jsonl/file; NATS/Kafka/gRPC/S3 scaffolds)"
+description = "Pluggable offload sinks for normalized MIL-STD-1553C events (jsonl/file, Chapter 10, NATS; Kafka/gRPC/S3 scaffolds)"
 keywords = ["mil-std-1553", "1553", "offload", "telemetry"]
 categories.workspace = true
 
@@ -14,11 +14,15 @@ categories.workspace = true
 workspace = true
 
 [features]
-default = ["std"]
+default = ["std", "cbor", "protobuf"]
 std = ["milstd1553-core/std", "milstd1553-validate/std"]
-# Sink backends. The jsonl/file sinks are always available; the networked
-# sinks are scaffolds with clear TODO integration boundaries.
-nats = []
+# Binary payload encodings (JSON is always available).
+cbor = ["dep:ciborium"]
+protobuf = ["dep:prost"]
+# Sink backends. The jsonl/file sinks are always available and `nats` publishes
+# to a live broker; the other networked sinks are scaffolds with clear TODO
+# integration boundaries.
+nats = ["dep:async-nats", "dep:tokio", "cbor", "protobuf"]
 kafka = []
 grpc = []
 s3 = []
@@ -34,6 +38,10 @@ irig106 = { workspace = true }
 thiserror = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+ciborium = { workspace = true, optional = true }
+prost = { workspace = true, optional = true }
+async-nats = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true }
 
 [dev-dependencies]
 milstd1553-core = { workspace = true, features = ["serde"] }
@@ -42,3 +50,8 @@ criterion = { workspace = true }
 [[bench]]
 name = "route"
 harness = false
+
+[[bench]]
+name = "encode"
+harness = false
+required-features = ["cbor", "protobuf"]

@@ -56,11 +56,14 @@ Enable `serde` for (de)serialization.
 - `NormalizedEvent` (schema 1.0) with `from_message(...)` and `to_json_line()`
 - `Sink` trait; `SinkError`
 - Built-in sinks: `JsonlSink`, `MemorySink`
-- Wrappers: `Batcher`, `DeadLetterSink`, `RetryPolicy`
+- Wrappers: `Batcher`, `DeadLetterSink`, `RetryPolicy`, `TeeSink`
+- Encodings: `PayloadEncoding` (JSON, CBOR, Protobuf; schema in
+  `docs/schema/normalized-event.proto`)
+- NATS (feature `nats`): `NatsSink`, `NatsConfig`, `NatsHandle`
 - Stream break-out: `FilterSink`, `RouterSink` (+ `RouterSink::by`), `StreamKey`
 - Views: `ValidationView`, `FindingView`
-- Feature-gated scaffolds: `NatsSink`, `KafkaSink`, `GrpcSink`, `HttpSink`,
-  `S3Sink` (return `SinkError::NotImplemented`)
+- Feature-gated scaffolds: `KafkaSink`, `GrpcSink`, `HttpSink`, `S3Sink`
+  (return `SinkError::NotImplemented`)
 
 ## milstd1553-sim
 
