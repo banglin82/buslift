@@ -15,6 +15,9 @@ milstd1553-codec = { path = "../crates/milstd1553-codec" }
 milstd1553-sim = { path = "../crates/milstd1553-sim" }
 irig106 = { path = "../crates/irig106" }
 arinc-429 = { path = "../crates/arinc-429" }
+milstd1553-bm = { path = "../crates/milstd1553-bm" }
+milstd1553-validate = { path = "../crates/milstd1553-validate" }
+milstd1553-io = { path = "../crates/milstd1553-io", features = ["ch10"] }
 
 # cargo-fuzz builds in release with overflow checks + line-table debuginfo.
 # Fuzz binaries intentionally allow the panic-on-abort behaviour of the fuzzer.
@@ -88,6 +91,27 @@ bench = false
 [[bin]]
 name = "fuzz_arinc429_body"
 path = "fuzz_targets/fuzz_arinc429_body.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_ch10_stream"
+path = "fuzz_targets/fuzz_ch10_stream.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_bm_validate"
+path = "fuzz_targets/fuzz_bm_validate.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_ch10_file_replay"
+path = "fuzz_targets/fuzz_ch10_file_replay.rs"
 test = false
 doc = false
 bench = false
