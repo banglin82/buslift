@@ -79,12 +79,14 @@ malformed traffic is discarded.
 - `cargo fmt`, `cargo clippy --workspace --all-targets`, `cargo test --workspace`
   must pass. Lints are `warn`/`forbid` (no `unsafe` in library crates).
 - Property tests: `cargo test -p milstd1553-sim --features proptest`.
+- Benchmarks: `cargo bench --workspace` (see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
+- Fuzzing: cargo-fuzz targets live in `fuzz/` (nightly; see
+  [`fuzz/README.md`](fuzz/README.md)).
 - Conventional Commits + SemVer; see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ### Roadmap (not in the initial foundation)
 
 - Full NATS/Kafka/gRPC/HTTP/S3 sink bodies (currently scaffolded).
-- `cargo-fuzz` harnesses, `criterion` benchmarks.
 - RT-to-RT validation, broadcast edge cases, dynamic bus control.
 - Prometheus `/metrics` endpoint and OpenTelemetry export in the agent.
 
