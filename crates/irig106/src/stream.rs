@@ -159,12 +159,21 @@ impl UdpTransferHeader {
                 let src_id_len = ((word0 >> 4) & 0x0F) as u8;
                 let pkt_start_offset = ((word0 >> 16) & 0xFFFF) as u16;
                 let word1 = le_u32(buf, 4, "udp f3 word 1")?;
+                let seq_bits = f3_seq_bits(src_id_len);
+                let (datagram_seq, src_id) = if seq_bits == u32::BITS {
+                    (word1, 0)
+                } else {
+                    (
+                        word1 & ((1u32 << seq_bits) - 1),
+                        u16::try_from(word1 >> seq_bits).unwrap_or(u16::MAX),
+                    )
+                };
                 Ok((
                     UdpTransferHeader::Format3 {
                         src_id_len,
                         pkt_start_offset,
-                        datagram_seq: word1 & 0x00FF_FFFF,
-                        src_id: ((word1 >> 24) & 0xFF) as u16,
+                        datagram_seq,
+                        src_id,
                     },
                     F3_HEADER_LEN,
                 ))
@@ -243,12 +252,24 @@ impl UdpTransferHeader {
                 let word0 = u32::from(format::FORMAT_3)
                     | (u32::from(src_id_len & 0x0F) << 4)
                     | (u32::from(pkt_start_offset) << 16);
-                let word1 = (datagram_seq & 0x00FF_FFFF) | (u32::from(src_id & 0xFF) << 24);
+                let seq_bits = f3_seq_bits(src_id_len);
+                let word1 = if seq_bits == u32::BITS {
+                    datagram_seq
+                } else {
+                    (datagram_seq & ((1u32 << seq_bits) - 1)) | (u32::from(src_id) << seq_bits)
+                };
                 out.extend_from_slice(&word0.to_le_bytes());
                 out.extend_from_slice(&word1.to_le_bytes());
             }
         }
     }
+}
+
+/// Width of the Format 3 datagram sequence number: the source ID takes
+/// `src_id_len` nibbles (0..=4) from the top of the second header word
+/// (§10.3.9.1.5).
+fn f3_seq_bits(src_id_len: u8) -> u32 {
+    u32::BITS - u32::from(src_id_len.min(4)) * 4
 }
 
 /// Read the Chapter 11 packet length (§11.2.1.1c) from a buffer that begins
@@ -479,8 +500,15 @@ impl StreamReassembler {
             if sync == SYNC_PATTERN {
                 // Valid sync, but wait until the length field (and then the
                 // whole packet) has arrived rather than discarding good bytes.
-                let Some(len) = packet_length_at_start(&self.stream) else {
+                if self.stream.len() < 8 {
                     break;
+                }
+                let Some(len) =
+                    packet_length_at_start(&self.stream).filter(|len| len.is_multiple_of(4))
+                else {
+                    // False sync: step past it so the next one can be found.
+                    self.stream.drain(..1);
+                    continue;
                 };
                 if self.stream.len() < len {
                     break;
@@ -704,6 +732,46 @@ mod tests {
 
         let packets: Vec<_> = r.drain().collect();
         assert_eq!(packets, vec![p1, p2]);
+    }
+
+    #[test]
+    fn format3_recovers_from_false_sync_with_bad_length() {
+        let packet = sample_packet(0x40, 1, vec![1; 8]);
+        for bad_len in [0u32, 8, 30] {
+            let mut datagram = Vec::new();
+            UdpTransferHeader::Format3 {
+                src_id_len: 0,
+                pkt_start_offset: 1,
+                datagram_seq: 1,
+                src_id: 0,
+            }
+            .encode(&mut datagram);
+            datagram.extend_from_slice(&SYNC_PATTERN.to_le_bytes());
+            datagram.extend_from_slice(&[0, 0]);
+            datagram.extend_from_slice(&bad_len.to_le_bytes());
+            datagram.extend_from_slice(&packet);
+
+            let mut r = StreamReassembler::new();
+            assert_eq!(r.push_datagram(&datagram).unwrap(), 1, "length {bad_len}");
+            assert_eq!(r.next_packet().unwrap(), packet);
+        }
+    }
+
+    #[test]
+    fn format3_source_id_width_follows_src_id_len() {
+        for src_id_len in 0..=4u8 {
+            let src_bits = u32::from(src_id_len) * 4;
+            let hdr = UdpTransferHeader::Format3 {
+                src_id_len,
+                pkt_start_offset: 8,
+                datagram_seq: u32::MAX >> src_bits,
+                src_id: u16::try_from((1u32 << src_bits) - 1).unwrap(),
+            };
+            let mut buf = Vec::new();
+            hdr.encode(&mut buf);
+            assert_eq!(&buf[4..], &u32::MAX.to_le_bytes());
+            assert_eq!(UdpTransferHeader::parse(&buf).unwrap().0, hdr);
+        }
     }
 
     #[test]

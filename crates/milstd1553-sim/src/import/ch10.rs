@@ -25,11 +25,15 @@
 //! (`PacketReader` + `parse_body`); this importer only reconstructs a
 //! [`Message`] from the extracted words. The block-status word's RT-to-RT bit
 //! (bit 11, Figure 11-20) selects RT-to-RT reconstruction; otherwise the
-//! command word's own fields classify the transfer (§4.3.3.6).
+//! command word's own fields classify the transfer (§4.3.3.6). The block-status
+//! word also selects the bus, and intra-packet time stamps are read as 100 ns
+//! RTC ticks (§11.2.1.1i).
 
 use super::{ImportError, ImportedMessage, RecordLabel};
 use irig106::body::data_type::MIL_STD_1553_FORMAT_1;
-use irig106::{Irig106Error, PacketBody, PacketReader, ReaderOptions, parse_body};
+use irig106::{
+    Bus, Irig106Error, PacketBody, PacketReader, RTC_TICK_NANOS, ReaderOptions, parse_body,
+};
 use milstd1553_codec::{decode_command, decode_data, decode_status};
 use milstd1553_core::{
     BusId, Message, MessageType, Timestamp, TimestampedMessage, TransmitReceive,
@@ -75,12 +79,6 @@ pub fn parse_ch10_1553_format1(packet: &[u8]) -> Result<Vec<ImportedMessage>, Im
         });
     }
 
-    let bus = match pkt.header().channel_id {
-        0 => BusId::A,
-        1 => BusId::B,
-        _ => BusId::Unknown,
-    };
-
     let body = match parse_body(pkt.header(), pkt.body()).map_err(map_err)? {
         PacketBody::Ms1553(body) => body,
         other => {
@@ -95,10 +93,15 @@ pub fn parse_ch10_1553_format1(packet: &[u8]) -> Result<Vec<ImportedMessage>, Im
     for (idx, msg) in body.messages.iter().enumerate() {
         let row = idx + 1;
         let message = reconstruct_message(&msg.words, msg.block_status.rt_to_rt(), row)?;
+        let bus = if msg.block_status.bus() == Bus::B {
+            BusId::B
+        } else {
+            BusId::A
+        };
         out.push(ImportedMessage {
             message: TimestampedMessage {
                 message,
-                timestamp: Timestamp::from_nanos(msg.timestamp),
+                timestamp: Timestamp::from_nanos(msg.timestamp.saturating_mul(RTC_TICK_NANOS)),
                 bus,
             },
             label: RecordLabel::Unknown,
@@ -275,7 +278,7 @@ fn status_at(
 /// A message plus the metadata a Chapter 10 packet records for it.
 #[derive(Debug, Clone)]
 pub struct Ch10Message {
-    /// Intra-packet time stamp, nanoseconds.
+    /// Intra-packet time stamp, nanoseconds (recorded at 100 ns resolution).
     pub timestamp_ns: u64,
     /// On-the-wire words, in transmission order (first is the command word).
     pub words: Vec<u16>,
@@ -297,7 +300,7 @@ pub fn encode_ch10_1553_format1(channel: u16, messages: &[Ch10Message]) -> Vec<u
     let count = u32::try_from(messages.len()).unwrap_or(0) & 0x00FF_FFFF;
     body.extend_from_slice(&count.to_le_bytes());
     for m in messages {
-        body.extend_from_slice(&m.timestamp_ns.to_le_bytes());
+        body.extend_from_slice(&(m.timestamp_ns / RTC_TICK_NANOS).to_le_bytes());
         let bsw: u16 = if m.rt_to_rt { BSW_RT_TO_RT } else { 0 };
         body.extend_from_slice(&bsw.to_le_bytes());
         body.extend_from_slice(&0u16.to_le_bytes()); // gap times word
@@ -328,4 +331,31 @@ pub fn encode_ch10_1553_format1(channel: u16, messages: &[Ch10Message]) -> Vec<u
     packet.extend_from_slice(&body);
     packet.resize(packet.len() + filler, 0); // filler to 4-byte boundary
     packet
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use irig106::Ch10Writer;
+    use irig106::ms1553::{BlockStatusWord, Ms1553Message};
+
+    #[test]
+    fn bus_comes_from_block_status_and_time_from_rtc_ticks() {
+        let message = |ipts, bus_b| Ms1553Message {
+            ipts,
+            block_status: BlockStatusWord::build(bus_b, false, false),
+            gap_times: 0,
+            words: crate::golden::bc_to_rt().wire,
+        };
+        let mut writer = Ch10Writer::new();
+        // The channel ID does not select the bus.
+        writer.push_ms1553_packet(0, 0, &[message(10, true), message(25, false)], None);
+
+        let imported = parse_ch10_1553_format1(writer.as_bytes()).unwrap();
+        let got: Vec<_> = imported
+            .iter()
+            .map(|m| (m.message.bus, m.message.timestamp.as_nanos()))
+            .collect();
+        assert_eq!(got, [(BusId::B, 1_000), (BusId::A, 2_500)]);
+    }
 }

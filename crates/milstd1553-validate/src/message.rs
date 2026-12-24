@@ -1,6 +1,6 @@
 //! Message-level validators. MIL-STD-1553C §4.3.3.6.
 
-use milstd1553_core::{Message, MessageType, TransmitReceive};
+use milstd1553_core::{CommandWord, Message, MessageType, StatusWord, TransmitReceive};
 
 use crate::finding::{Finding, Rule, ValidationReport};
 use crate::word::{validate_command_word, validate_status_word};
@@ -47,6 +47,7 @@ fn check_bc_to_rt(msg: &Message, report: &mut ValidationReport) {
     if msg.status.is_none() {
         report.push(Finding::error(Rule::MessageFormat));
     }
+    check_status_address(msg.status.as_ref(), msg.command, report);
     check_data_count(msg, report);
 }
 
@@ -58,6 +59,7 @@ fn check_rt_to_bc(msg: &Message, report: &mut ValidationReport) {
     if msg.status.is_none() {
         report.push(Finding::error(Rule::MessageFormat));
     }
+    check_status_address(msg.status.as_ref(), msg.command, report);
     check_data_count(msg, report);
 }
 
@@ -66,6 +68,10 @@ fn check_mode_without_data(msg: &Message, report: &mut ValidationReport) {
     if !msg.command.is_mode_command() {
         report.push(Finding::error(Rule::MessageFormat));
     }
+    if msg.status.is_none() {
+        report.push(Finding::error(Rule::MessageFormat));
+    }
+    check_status_address(msg.status.as_ref(), msg.command, report);
     if !msg.data.is_empty() {
         report.push(
             Finding::error(Rule::WordCountMismatch)
@@ -79,6 +85,10 @@ fn check_mode_with_data(msg: &Message, report: &mut ValidationReport) {
     if !msg.command.is_mode_command() {
         report.push(Finding::error(Rule::MessageFormat));
     }
+    if msg.status.is_none() {
+        report.push(Finding::error(Rule::MessageFormat));
+    }
+    check_status_address(msg.status.as_ref(), msg.command, report);
     if msg.data.len() != 1 {
         report.push(
             Finding::error(Rule::WordCountMismatch)
@@ -93,6 +103,18 @@ fn check_rt_to_rt(msg: &Message, report: &mut ValidationReport) {
         Some(cmd2) => {
             if msg.command.tr != TransmitReceive::Receive || cmd2.tr != TransmitReceive::Transmit {
                 report.push(Finding::error(Rule::MessageFormat));
+            }
+            if msg.command.word_count() != cmd2.word_count() {
+                report.push(Finding::error(Rule::WordCountMismatch));
+            }
+            // `status` is the transmitting RT's, `status2` the receiving RT's.
+            check_status_address(msg.status.as_ref(), *cmd2, report);
+            if msg.message_type == MessageType::BroadcastRtToRt {
+                if msg.status2.is_some() {
+                    report.push(Finding::error(Rule::BroadcastStatusSuppressed));
+                }
+            } else {
+                check_status_address(msg.status2.as_ref(), msg.command, report);
             }
         }
         None => report.push(Finding::error(Rule::MessageFormat)),
@@ -123,6 +145,20 @@ fn check_broadcast(msg: &Message, report: &mut ValidationReport) {
             );
         }
         _ => {}
+    }
+}
+
+/// A status word must carry the address of the RT that was commanded
+/// (§4.3.3.5.3.2).
+fn check_status_address(
+    status: Option<&StatusWord>,
+    command: CommandWord,
+    report: &mut ValidationReport,
+) {
+    if let Some(status) = status
+        && status.rt_address != command.rt_address
+    {
+        report.push(Finding::error(Rule::StatusAddressMismatch));
     }
 }
 

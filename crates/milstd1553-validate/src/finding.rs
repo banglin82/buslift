@@ -52,6 +52,8 @@ pub enum Rule {
     IntermessageGap,
     /// No response within the 14.0 µs no-response time-out (§4.3.3.9).
     ResponseTimeout,
+    /// Status word RT address differs from the commanded RT (§4.3.3.5.3.2).
+    StatusAddressMismatch,
 }
 
 impl Rule {
@@ -71,6 +73,7 @@ impl Rule {
         Rule::ResponseTimeWindow,
         Rule::IntermessageGap,
         Rule::ResponseTimeout,
+        Rule::StatusAddressMismatch,
     ];
 
     /// The MIL-STD-1553C paragraph this rule traces to.
@@ -91,6 +94,7 @@ impl Rule {
             Self::ResponseTimeWindow => "4.3.3.8",
             Self::IntermessageGap => "4.3.3.7",
             Self::ResponseTimeout => "4.3.3.9",
+            Self::StatusAddressMismatch => "4.3.3.5.3.2",
         }
     }
 
@@ -112,6 +116,9 @@ impl Rule {
             Self::ResponseTimeWindow => "RT response time must be within 4.0-12.0 us",
             Self::IntermessageGap => "intermessage gap must be at least 4.0 us",
             Self::ResponseTimeout => "no response within the 14.0 us time-out",
+            Self::StatusAddressMismatch => {
+                "status word RT address must match the commanding RT address"
+            }
         }
     }
 }

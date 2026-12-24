@@ -105,9 +105,10 @@ impl Validity {
 ///
 /// The struct is a plain `Copy` value with no allocation. `msb` and `lsb` are
 /// on-wire bit numbers (`1..=32`, bit 1 = LSB) bounding the significant data
-/// field; for BNR they bound the magnitude bits **excluding** the sign bit 29
-/// (§2.4.5.2). `resolution` is the engineering value of one least-significant
-/// bit (BNR) or one least-significant decimal digit (BCD).
+/// field; for signed BNR they bound the magnitude bits **excluding** the sign
+/// bit 29 (§2.4.5.2), while unsigned BNR may use bit 29. `resolution` is the
+/// engineering value of one least-significant bit (BNR) or one
+/// least-significant decimal digit (BCD).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ParameterDef {
     /// Word kind this parameter is encoded in (§2.4.5).
@@ -217,17 +218,22 @@ impl ParameterDef {
         self
     }
 
-    /// Returns the number of significant bits in the field (`msb - lsb + 1`).
+    /// Returns the number of significant bits in the field (`msb - lsb + 1`),
+    /// or 0 for an inverted span.
     #[must_use]
     pub fn num_significant_bits(self) -> u32 {
-        u32::from(self.msb - self.lsb + 1)
+        if self.msb < self.lsb {
+            0
+        } else {
+            u32::from(self.msb - self.lsb) + 1
+        }
     }
 
     /// Validates the bit span against the on-wire word layout (§2.4.3).
     ///
     /// Checks `1 <= lsb <= msb`, `msb <= 32`, and—for BNR—that the magnitude
-    /// field does not overlap the sign bit 29 or fall below the data field
-    /// (§2.4.5.2). Returns [`Arinc429Error::BadField`] on violation.
+    /// field stays within the data field (bits 11-29) and, when signed, below
+    /// the sign bit 29 (§2.4.5.2). Returns [`Arinc429Error::BadField`] on violation.
     pub fn validate(&self) -> Result<()> {
         if self.lsb == 0 || self.msb == 0 {
             return Err(Arinc429Error::BadField {
@@ -265,11 +271,18 @@ impl ParameterDef {
                     reason: "BNR magnitude must start at data-field bit 11 or above",
                 });
             }
-            if self.msb >= SIGN_BIT_NUMBER {
+            if self.signed && self.msb >= SIGN_BIT_NUMBER {
                 return Err(Arinc429Error::BadField {
                     field: "msb",
                     value: u32::from(self.msb),
-                    reason: "BNR magnitude must end below the sign bit 29",
+                    reason: "signed BNR magnitude must end below the sign bit 29",
+                });
+            }
+            if self.msb > SIGN_BIT_NUMBER {
+                return Err(Arinc429Error::BadField {
+                    field: "msb",
+                    value: u32::from(self.msb),
+                    reason: "BNR magnitude must end within the data field (bit 29)",
                 });
             }
             if self.has_accuracy_bit && self.lsb <= DATA_FIELD_LSB {
@@ -373,6 +386,22 @@ mod tests {
     fn validate_rejects_bnr_spanning_sign_bit() {
         // msb at the sign bit (29) is invalid for a BNR magnitude.
         assert!(ParameterDef::bnr_with_resolution(29, 11, 1.0, None).is_err());
+    }
+
+    #[test]
+    fn unsigned_bnr_may_use_bit_29() {
+        let def = ParameterDef::new(WordKind::Bnr, 29, 11, 1.0, false, None).unwrap();
+        assert_eq!(def.num_significant_bits(), 19);
+        assert!(ParameterDef::new(WordKind::Bnr, 30, 11, 1.0, false, None).is_err());
+    }
+
+    #[test]
+    fn significant_bits_of_unvalidated_spans_do_not_panic() {
+        let mut def = ParameterDef::bnr_with_resolution(28, 11, 1.0, None).unwrap();
+        (def.msb, def.lsb) = (11, 28);
+        assert_eq!(def.num_significant_bits(), 0);
+        (def.msb, def.lsb) = (255, 0);
+        assert_eq!(def.num_significant_bits(), 256);
     }
 
     #[test]

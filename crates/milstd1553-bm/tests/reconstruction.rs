@@ -6,6 +6,7 @@ use milstd1553_core::{
     BusId, CommandWord, DataWord, MessageType, RemoteTerminalAddress, StatusWord, Subaddress,
     Timestamp, TimestampedWord, TransmitReceive,
 };
+use milstd1553_validate::Rule;
 
 fn rt(v: u8) -> RemoteTerminalAddress {
     RemoteTerminalAddress::new(v).unwrap()
@@ -203,4 +204,99 @@ fn flags_bad_parity_word() {
             ..
         }
     )));
+}
+
+#[test]
+fn extreme_timestamp_does_not_panic() {
+    let cmd = CommandWord::new(rt(3), TransmitReceive::Receive, sa(1), 1).unwrap();
+    let mut bm = BusMonitor::new();
+    bm.push(tw(raw_from_command(&cmd), u64::MAX));
+    bm.push(tw(raw_from_data(DataWord::new(1)), u64::MAX));
+    bm.push(tw(raw_from_status(&StatusWord::nominal(rt(3))), u64::MAX));
+}
+
+#[test]
+fn interleaved_buses_reconstruct_independently() {
+    let words = |addr: u8| {
+        let cmd = CommandWord::new(rt(addr), TransmitReceive::Receive, sa(1), 1).unwrap();
+        [
+            (raw_from_command(&cmd), 0),
+            (raw_from_data(DataWord::new(u16::from(addr))), 20_000),
+            (raw_from_status(&StatusWord::nominal(rt(addr))), 46_000),
+        ]
+    };
+    let mut bm = BusMonitor::new();
+    let mut all = Vec::new();
+    for ((word_a, ns_a), (word_b, ns_b)) in words(3).into_iter().zip(words(5)) {
+        all.extend(bm.push(tw(word_a, ns_a)));
+        all.extend(bm.push(TimestampedWord::new(
+            word_b,
+            Timestamp::from_nanos(ns_b + 1_000),
+            BusId::B,
+        )));
+    }
+
+    assert!(
+        all.iter().all(|e| matches!(
+            e,
+            BmEvent::WordObserved { .. } | BmEvent::MessageObserved { .. }
+        )),
+        "unexpected events: {all:?}"
+    );
+    let observed: Vec<_> = all
+        .iter()
+        .filter_map(|e| match e {
+            BmEvent::MessageObserved {
+                message,
+                validation,
+            } => {
+                assert!(validation.is_valid(), "errors: {:?}", validation.errors);
+                Some((message.bus, message.message.command.rt_address.value()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(observed, [(BusId::A, 3), (BusId::B, 5)]);
+}
+
+#[test]
+fn orphan_data_word_reports_an_error() {
+    let mut bm = BusMonitor::new();
+    let events = bm.push(tw(raw_from_data(DataWord::new(0x1234)), 0));
+    assert!(events.iter().any(|e| matches!(
+        e,
+        BmEvent::ValidationError { validation, .. }
+            if !validation.is_valid()
+                && validation.errors.iter().any(|f| f.rule == Rule::SyncCategory)
+    )));
+}
+
+#[test]
+fn data_word_in_place_of_status_reports_a_sync_error() {
+    let cmd = CommandWord::new(rt(3), TransmitReceive::Transmit, sa(1), 1).unwrap();
+    let mut bm = BusMonitor::new();
+    bm.push(tw(raw_from_command(&cmd), 0));
+    let events = bm.push(tw(raw_from_data(DataWord::new(1)), 28_000));
+    assert!(events.iter().any(|e| matches!(
+        e,
+        BmEvent::ValidationError { validation, .. }
+            if validation.errors.iter().any(|f| f.rule == Rule::SyncCategory)
+    )));
+}
+
+#[test]
+fn flush_emits_incomplete_messages() {
+    let cmd = CommandWord::new(rt(3), TransmitReceive::Receive, sa(1), 2).unwrap();
+    let mut bm = BusMonitor::new();
+    bm.push(tw(raw_from_command(&cmd), 0));
+    bm.push(tw(raw_from_data(DataWord::new(1)), 20_000));
+
+    let events = bm.flush();
+    assert!(matches!(
+        events.as_slice(),
+        [BmEvent::MessageObserved { message, validation }]
+            if message.message.data.len() == 1
+                && validation.errors.iter().any(|f| f.rule == Rule::MessageFormat)
+    ));
+    assert_eq!(bm.flush().len(), 0);
 }

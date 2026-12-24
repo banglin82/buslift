@@ -55,3 +55,13 @@ pub trait Sink {
         Ok(())
     }
 }
+
+impl<S: Sink + ?Sized> Sink for Box<S> {
+    fn send(&mut self, event: &NormalizedEvent) -> Result<(), SinkError> {
+        (**self).send(event)
+    }
+
+    fn flush(&mut self) -> Result<(), SinkError> {
+        (**self).flush()
+    }
+}

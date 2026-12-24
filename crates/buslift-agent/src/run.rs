@@ -9,7 +9,10 @@ use std::time::Duration;
 
 use milstd1553_bm::{BmEvent, BusMonitor};
 use milstd1553_io::{BusAdapter, BusCapture, Ch10ReplayAdapter, FileReplayAdapter, MockAdapter};
-use milstd1553_offload::{JsonlSink, NormalizedEvent, RouterSink, Sink, SinkError, StreamKey};
+use milstd1553_offload::{
+    Batcher, JsonlSink, NormalizedEvent, RouterSink, Sink, SinkError, StreamKey,
+};
+use tokio::time::Instant;
 
 use crate::config::Config;
 
@@ -39,9 +42,14 @@ impl Metrics {
     }
 }
 
+/// A capture source the agent can also close on exit.
+trait Source: BusAdapter + BusCapture + Send {}
+
+impl<T: BusAdapter + BusCapture + Send> Source for T {}
+
 /// Build the capture source described by the config. Both supported adapters
 /// are passive (read-only).
-fn open_source(config: &Config) -> anyhow::Result<Box<dyn BusCapture + Send>> {
+fn open_source(config: &Config) -> anyhow::Result<Box<dyn Source>> {
     match config.adapter.r#type.as_str() {
         "replay" => {
             let path =
@@ -153,6 +161,12 @@ pub async fn run(
     let mut source = open_source(&config)?;
     let mut bm = BusMonitor::new();
     let mut sink = open_sink(&config)?;
+    if config.offload.batch_size > 1 {
+        sink = Box::new(Batcher::new(sink, config.offload.batch_size));
+    }
+    let preserve_invalid = config.decode.preserve_invalid;
+    let flush_interval = Duration::from_millis(config.offload.flush_interval_ms);
+    let mut last_flush = Instant::now();
     let source_name = config.agent.name.clone();
 
     tracing::info!(agent = %source_name, "agent started (passive capture)");
@@ -162,7 +176,7 @@ pub async fn run(
             Ok(Some(word)) => {
                 metrics.words.fetch_add(1, Ordering::Relaxed);
                 for ev in bm.push(word) {
-                    handle_event(&source_name, ev, &metrics, sink.as_mut())?;
+                    handle_event(&source_name, ev, preserve_invalid, &metrics, sink.as_mut())?;
                 }
             }
             Ok(None) => {
@@ -180,16 +194,30 @@ pub async fn run(
                 break;
             }
         }
+        if flush_due(flush_interval, last_flush.elapsed()) {
+            sink.flush().map_err(|e| anyhow::anyhow!(e))?;
+            last_flush = Instant::now();
+        }
     }
 
+    for ev in bm.flush() {
+        handle_event(&source_name, ev, preserve_invalid, &metrics, sink.as_mut())?;
+    }
     sink.flush().map_err(|e| anyhow::anyhow!(e))?;
+    let _ = source.close();
     tracing::info!(metrics = %metrics.snapshot(), "agent stopped");
     Ok(())
+}
+
+/// Whether a periodic flush is due; a zero interval disables it.
+fn flush_due(interval: Duration, since_last: Duration) -> bool {
+    !interval.is_zero() && since_last >= interval
 }
 
 fn handle_event(
     source: &str,
     ev: BmEvent,
+    preserve_invalid: bool,
     metrics: &Metrics,
     sink: &mut dyn Sink,
 ) -> anyhow::Result<()> {
@@ -201,6 +229,9 @@ fn handle_event(
             metrics.messages.fetch_add(1, Ordering::Relaxed);
             if !validation.is_valid() {
                 metrics.validation_errors.fetch_add(1, Ordering::Relaxed);
+                if !preserve_invalid {
+                    return Ok(());
+                }
             }
             let normalized = NormalizedEvent::from_message(source, &message, &validation);
             sink.send(&normalized).map_err(|e| anyhow::anyhow!(e))?;
@@ -212,4 +243,17 @@ fn handle_event(
         _ => {}
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn periodic_flush_honours_the_interval() {
+        let interval = Duration::from_millis(100);
+        assert!(!flush_due(interval, Duration::from_millis(99)));
+        assert!(flush_due(interval, interval));
+        assert!(!flush_due(Duration::ZERO, Duration::from_secs(60)));
+    }
 }

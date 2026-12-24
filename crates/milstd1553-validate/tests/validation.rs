@@ -226,3 +226,108 @@ fn intermessage_gap_minimum_enforced() {
     assert_eq!(report.errors[0].rule, Rule::IntermessageGap);
     assert_eq!(report.errors[0].severity, Severity::Error);
 }
+
+fn command(addr: u8, tr: TransmitReceive, subaddr: u8, count: u8) -> CommandWord {
+    CommandWord::new(rt(addr), tr, sa(subaddr), count).unwrap()
+}
+
+fn has_rule(msg: &Message, rule: Rule) -> bool {
+    validate_message(msg).errors.iter().any(|f| f.rule == rule)
+}
+
+#[test]
+fn status_address_must_match_command() {
+    use TransmitReceive::{Receive, Transmit};
+    let data = vec![DataWord::new(1)];
+    let cases = [
+        (MessageType::BcToRt, command(3, Receive, 1, 1), data.clone()),
+        (
+            MessageType::RtToBc,
+            command(3, Transmit, 1, 1),
+            data.clone(),
+        ),
+        (
+            MessageType::ModeWithoutData,
+            command(3, Transmit, 0, 1),
+            Vec::new(),
+        ),
+        (
+            MessageType::ModeWithDataTransmit,
+            command(3, Transmit, 0, 16),
+            data,
+        ),
+    ];
+    for (message_type, cmd, data) in cases {
+        let msg = Message::new(message_type, cmd).with_data(data);
+        let matching = msg.clone().with_status(StatusWord::nominal(rt(3)));
+        assert!(
+            validate_message(&matching).is_valid(),
+            "{message_type:?} with matching status"
+        );
+        let other = msg.with_status(StatusWord::nominal(rt(4)));
+        assert!(
+            has_rule(&other, Rule::StatusAddressMismatch),
+            "{message_type:?} with another RT's status"
+        );
+    }
+}
+
+#[test]
+fn non_broadcast_mode_commands_require_status() {
+    let without = Message::new(
+        MessageType::ModeWithoutData,
+        command(3, TransmitReceive::Transmit, 0, 1),
+    );
+    assert!(has_rule(&without, Rule::MessageFormat));
+    let with = Message::new(
+        MessageType::ModeWithDataTransmit,
+        command(3, TransmitReceive::Transmit, 0, 16),
+    )
+    .with_data(vec![DataWord::new(1)]);
+    assert!(has_rule(&with, Rule::MessageFormat));
+}
+
+fn rt_to_rt(message_type: MessageType, xmit_count: u8, status: u8, status2: Option<u8>) -> Message {
+    let recv_addr = if message_type == MessageType::BroadcastRtToRt {
+        31
+    } else {
+        7
+    };
+    let mut msg = Message::new(
+        message_type,
+        command(recv_addr, TransmitReceive::Receive, 2, 1),
+    )
+    .with_data(vec![DataWord::new(1)])
+    .with_status(StatusWord::nominal(rt(status)));
+    msg.command2 = Some(command(9, TransmitReceive::Transmit, 3, xmit_count));
+    msg.status2 = status2.map(|a| StatusWord::nominal(rt(a)));
+    msg
+}
+
+#[test]
+fn rt_to_rt_word_counts_and_status_addresses_are_checked() {
+    let ty = MessageType::RtToRt;
+    assert!(validate_message(&rt_to_rt(ty, 1, 9, Some(7))).is_valid());
+    assert!(has_rule(
+        &rt_to_rt(ty, 2, 9, Some(7)),
+        Rule::WordCountMismatch
+    ));
+    assert!(has_rule(
+        &rt_to_rt(ty, 1, 7, Some(7)),
+        Rule::StatusAddressMismatch
+    ));
+    assert!(has_rule(
+        &rt_to_rt(ty, 1, 9, Some(9)),
+        Rule::StatusAddressMismatch
+    ));
+}
+
+#[test]
+fn broadcast_rt_to_rt_suppresses_receive_status() {
+    let ty = MessageType::BroadcastRtToRt;
+    assert!(validate_message(&rt_to_rt(ty, 1, 9, None)).is_valid());
+    assert!(has_rule(
+        &rt_to_rt(ty, 1, 9, Some(7)),
+        Rule::BroadcastStatusSuppressed
+    ));
+}
