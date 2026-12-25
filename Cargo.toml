@@ -54,6 +54,7 @@ proptest = "1.7"
 criterion = "0.8"
 ciborium = "0.2.2"
 prost = "0.14.3"
+futures-util = { version = "0.3", default-features = false }
 async-nats = { version = "0.50.0", default-features = false, features = ["ring", "nkeys", "nuid"] }
 
 [profile.release]

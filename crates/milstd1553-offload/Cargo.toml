@@ -46,6 +46,7 @@ tokio = { workspace = true, optional = true }
 [dev-dependencies]
 milstd1553-core = { workspace = true, features = ["serde"] }
 criterion = { workspace = true }
+futures-util = { workspace = true }
 
 [[bench]]
 name = "route"
@@ -59,3 +60,8 @@ required-features = ["cbor", "protobuf"]
 [[bench]]
 name = "sinks"
 harness = false
+
+[[bench]]
+name = "nats_live"
+harness = false
+required-features = ["nats"]

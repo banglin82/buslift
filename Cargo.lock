@@ -210,6 +210,8 @@ name = "buslift-agent"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-nats",
+ "futures-util",
  "irig106",
  "milstd1553-bm",
  "milstd1553-codec",
@@ -999,6 +1001,7 @@ dependencies = [
  "async-nats",
  "ciborium",
  "criterion",
+ "futures-util",
  "irig106",
  "milstd1553-codec",
  "milstd1553-core",
