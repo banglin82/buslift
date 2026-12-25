@@ -1,0 +1,100 @@
+// Protocol Buffers schema for buslift's normalized MIL-STD-1553C event.
+//
+// buslift publishes this message to NATS when `encoding = "protobuf"`, with the
+// header `Content-Type: application/x-protobuf`. Each NATS message payload is
+// exactly one `buslift.v1.NormalizedEvent` (no length prefix or envelope).
+//
+// Consumers in any language (Go, Python, C++, Java, ...) can generate bindings
+// from this file with `protoc`, for example:
+//
+//   protoc --python_out=. normalized-event.proto
+//   protoc --cpp_out=. normalized-event.proto
+//
+// (Go needs `protoc-gen-go` and an `M` option naming the output package.)
+//
+// Field meanings match the JSON form in `normalized-event.schema.json`. The
+// Rust wire structs are in `crates/milstd1553-offload/src/proto.rs`.
+
+syntax = "proto3";
+
+package buslift.v1;
+
+message NormalizedEvent {
+  string schema_version = 1;
+  // Capture source (agent name).
+  string source = 2;
+  // "A", "B" or "unknown".
+  string bus = 3;
+  // Nanoseconds since the capture epoch.
+  uint64 timestamp_ns = 4;
+  // Currently always "message_observed".
+  string event_type = 5;
+  // Transfer format, e.g. "bc_to_rt" (MIL-STD-1553C 4.3.3.6).
+  string message_type = 6;
+  uint32 rt_address = 7;
+  // Absent for a mode command.
+  optional uint32 subaddress = 8;
+  // "receive" or "transmit".
+  string direction = 9;
+  // Absent for a mode command.
+  optional uint32 word_count = 10;
+  // Every 16-bit word on the wire as "0x"-prefixed hex, in wire order.
+  repeated string raw_words = 11;
+  Decoded decoded = 12;
+  ValidationView validation = 13;
+}
+
+message Decoded {
+  CommandWord command = 1;
+  // Absent when no status word was observed.
+  StatusWord status = 2;
+  // 16-bit data word payloads.
+  repeated uint32 data = 3;
+}
+
+enum TransmitReceive {
+  TRANSMIT_RECEIVE_UNSPECIFIED = 0;
+  TRANSMIT_RECEIVE_RECEIVE = 1;
+  TRANSMIT_RECEIVE_TRANSMIT = 2;
+}
+
+message CommandWord {
+  // The 16-bit wire value of the fields below.
+  uint32 raw = 1;
+  uint32 rt_address = 2;
+  TransmitReceive tr = 3;
+  uint32 subaddress = 4;
+  // The 5-bit word count / mode code field (a count of 32 is 0).
+  uint32 count_or_mode = 5;
+}
+
+message StatusWord {
+  // The 16-bit wire value of the fields below.
+  uint32 raw = 1;
+  uint32 rt_address = 2;
+  bool message_error = 3;
+  bool instrumentation = 4;
+  bool service_request = 5;
+  // The 3 reserved bits.
+  uint32 reserved = 6;
+  bool broadcast_command_received = 7;
+  bool busy = 8;
+  bool subsystem_flag = 9;
+  bool dynamic_bus_control_acceptance = 10;
+  bool terminal_flag = 11;
+}
+
+message ValidationView {
+  // True when there are no error findings.
+  bool valid = 1;
+  repeated FindingView warnings = 2;
+  repeated FindingView errors = 3;
+}
+
+message FindingView {
+  string rule = 1;
+  // MIL-STD-1553C paragraph the rule enforces.
+  string paragraph = 2;
+  string summary = 3;
+  optional int64 detail = 4;
+}

@@ -42,13 +42,6 @@ macro_rules! scaffold_sink {
 }
 
 scaffold_sink!(
-    /// NATS publish sink (feature `nats`).
-    #[cfg(feature = "nats")]
-    NatsSink,
-    "nats"
-);
-
-scaffold_sink!(
     /// Kafka producer sink (feature `kafka`).
     #[cfg(feature = "kafka")]
     KafkaSink,

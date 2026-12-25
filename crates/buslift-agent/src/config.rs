@@ -57,20 +57,34 @@ pub struct DecodeConfig {
 /// `[offload]` section.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OffloadConfig {
-    /// Sink kind. Only `jsonl`/`stdout` are functional today; others are
-    /// scaffolds in `milstd1553-offload`.
+    /// Sink kind: `jsonl`/`stdout`, `ch10` or `nats`. Anything else falls back
+    /// to JSONL on stdout.
     pub sink: String,
-    /// Optional subject/topic/target for networked sinks.
+    /// NATS subject (default `mil1553.raw`).
     #[serde(default)]
     pub subject: Option<String>,
-    /// Batch size before flushing.
+    /// NATS server URL (default `nats://127.0.0.1:4222`).
+    #[serde(default)]
+    pub nats_url: Option<String>,
+    /// NATS payload encoding: `json` (default), `cbor` or `protobuf`.
+    #[serde(default)]
+    pub encoding: Option<String>,
+    /// Recording written when `sink = "ch10"`.
+    #[serde(default)]
+    pub ch10_path: Option<String>,
+    /// Also archive every event to this `.ch10` recording, whatever the sink.
+    #[serde(default)]
+    pub ch10_archive_path: Option<String>,
+    /// Batch size before flushing. Ignored by the `nats` sink, which has its
+    /// own queue, and never applied to the Chapter 10 archive.
     pub batch_size: usize,
     /// Flush interval in milliseconds.
     pub flush_interval_ms: u64,
     /// Break the capture into separate isolated output streams along this
     /// dimension: `bus`, `rt`, `subaddress`, or `message_type`. When unset
-    /// (default), all events go to a single stream. Requires the `jsonl`/
-    /// `stdout` sink; each stream is written to `<split_dir>/<key>.jsonl`.
+    /// (default), all events go to a single stream. With the `jsonl`/`stdout`
+    /// sink each stream is written to `<split_dir>/<key>.jsonl`; with `nats`
+    /// it is published to `<subject>.<key>`.
     #[serde(default)]
     pub split_by: Option<String>,
     /// Directory for per-stream JSONL files when `split_by` is set
@@ -125,6 +139,10 @@ impl Default for OffloadConfig {
         Self {
             sink: "jsonl".to_string(),
             subject: None,
+            nats_url: None,
+            encoding: None,
+            ch10_path: None,
+            ch10_archive_path: None,
             batch_size: 100,
             flush_interval_ms: 500,
             split_by: None,
@@ -150,5 +168,35 @@ impl Config {
     /// Returns an error if the TOML is malformed.
     pub fn from_toml(s: &str) -> anyhow::Result<Self> {
         Ok(toml::from_str(s)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_nats_and_archive_settings() {
+        let config = Config::from_toml(
+            "[offload]\nsink = \"nats\"\nnats_url = \"nats://broker:4222\"\n\
+             subject = \"mil1553.raw\"\nencoding = \"protobuf\"\n\
+             ch10_archive_path = \"capture.ch10\"\nbatch_size = 1\nflush_interval_ms = 250\n",
+        )
+        .unwrap();
+        let offload = config.offload;
+        assert_eq!(offload.sink, "nats");
+        assert_eq!(offload.nats_url.as_deref(), Some("nats://broker:4222"));
+        assert_eq!(offload.encoding.as_deref(), Some("protobuf"));
+        assert_eq!(offload.ch10_archive_path.as_deref(), Some("capture.ch10"));
+        assert_eq!(offload.ch10_path, None);
+    }
+
+    #[test]
+    fn older_offload_sections_still_parse() {
+        let config = Config::from_toml(
+            "[offload]\nsink = \"jsonl\"\nbatch_size = 100\nflush_interval_ms = 500\n",
+        )
+        .unwrap();
+        assert!(config.offload.nats_url.is_none() && config.offload.encoding.is_none());
     }
 }
