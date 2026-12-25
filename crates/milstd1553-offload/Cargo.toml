@@ -55,3 +55,7 @@ harness = false
 name = "encode"
 harness = false
 required-features = ["cbor", "protobuf"]
+
+[[bench]]
+name = "sinks"
+harness = false

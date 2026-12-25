@@ -53,8 +53,15 @@ fn sa(addr: u8) -> Subaddress {
 #[must_use]
 pub fn bc_to_rt(rt_addr: u8, subaddr: u8, data: &[u16], bus: BusId) -> Vec<TimestampedWord> {
     let count = u8::try_from(data.len().clamp(1, 32)).unwrap_or(1);
-    let cmd = CommandWord::new(rt(rt_addr), TransmitReceive::Receive, sa(subaddr), count)
-        .expect("valid BC-to-RT command");
+    // A word count of 32 is encoded as 0 (§4.3.3.5.1.5).
+    let count_code = count % 32;
+    let cmd = CommandWord::new(
+        rt(rt_addr),
+        TransmitReceive::Receive,
+        sa(subaddr),
+        count_code,
+    )
+    .expect("valid BC-to-RT command");
     let mut clock = Clock::new(bus);
     let mut words = vec![clock.emit(raw_from_command(&cmd))];
     for d in data {
@@ -72,8 +79,15 @@ pub fn bc_to_rt(rt_addr: u8, subaddr: u8, data: &[u16], bus: BusId) -> Vec<Times
 #[must_use]
 pub fn rt_to_bc(rt_addr: u8, subaddr: u8, data: &[u16], bus: BusId) -> Vec<TimestampedWord> {
     let count = u8::try_from(data.len().clamp(1, 32)).unwrap_or(1);
-    let cmd = CommandWord::new(rt(rt_addr), TransmitReceive::Transmit, sa(subaddr), count)
-        .expect("valid RT-to-BC command");
+    // A word count of 32 is encoded as 0 (§4.3.3.5.1.5).
+    let count_code = count % 32;
+    let cmd = CommandWord::new(
+        rt(rt_addr),
+        TransmitReceive::Transmit,
+        sa(subaddr),
+        count_code,
+    )
+    .expect("valid RT-to-BC command");
     let mut clock = Clock::new(bus);
     let mut words = vec![
         clock.emit(raw_from_command(&cmd)),
@@ -111,4 +125,23 @@ pub fn mode_without_data(rt_addr: u8, mode_code: u8, bus: BusId) -> Vec<Timestam
 pub fn with_corrupt_parity(mut tw: TimestampedWord) -> TimestampedWord {
     tw.word.parity = !tw.word.parity;
     tw
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use milstd1553_codec::decode_command;
+
+    #[test]
+    fn thirty_two_word_transfers_encode_count_as_zero() {
+        let data = [0xAAAA; 32];
+        for words in [
+            bc_to_rt(3, 1, &data, BusId::A),
+            rt_to_bc(3, 1, &data, BusId::A),
+        ] {
+            assert_eq!(words.len(), 34);
+            let command = decode_command(words[0].word.value).unwrap();
+            assert_eq!(command.word_count().unwrap().get(), 32);
+        }
+    }
 }

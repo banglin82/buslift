@@ -55,7 +55,7 @@ fn run_agent(dir: &Path, offload: &str) -> Output {
         format!(
             "[agent]\nname = \"nats-test\"\npassive_only = true\n\
              [adapter]\ntype = \"replay\"\nchannel = \"A\"\npath = {replay}\n\
-             [offload]\nbatch_size = 1\nflush_interval_ms = 50\n{offload}"
+             [offload]\nbatch_size = 100\nflush_interval_ms = 50\n{offload}"
         ),
     )
     .unwrap();

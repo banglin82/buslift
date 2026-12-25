@@ -83,6 +83,7 @@ buslift compliance-report --json   # machine-readable
 | `ResponseTimeWindow` | 4.3.3.8 |
 | `IntermessageGap` | 4.3.3.7 |
 | `ResponseTimeout` | 4.3.3.9 |
+| `StatusAddressMismatch` | 4.3.3.5.3.2 |
 
 ## IRIG-106 Chapter 11 — packet framing (`irig106` crate)
 

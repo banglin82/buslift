@@ -118,8 +118,11 @@ jobs:
       # parser contract. Not an exhaustive campaign — bounded by time/runs.
       - name: Smoke-run fuzz targets
         run: |
-          for t in fuzz_decode_word fuzz_ch10 fuzz_isot_csv fuzz_bgu_csv; do
+          for t in fuzz_decode_word fuzz_ch10 fuzz_isot_csv fuzz_bgu_csv \
+            fuzz_ch11_packet fuzz_ch11_roundtrip fuzz_1553_body \
+            fuzz_arinc429_word fuzz_arinc429_decode fuzz_arinc429_body \
+            fuzz_ch10_stream fuzz_bm_validate fuzz_ch10_file_replay; do
             echo "::group::$t"
-            cargo +nightly fuzz run --target x86_64-unknown-linux-gnu "$t" -- -runs=50000 -max_total_time=30
+            cargo +nightly fuzz run --target x86_64-unknown-linux-gnu "$t" -- -runs=20000 -max_total_time=15
             echo "::endgroup::"
           done

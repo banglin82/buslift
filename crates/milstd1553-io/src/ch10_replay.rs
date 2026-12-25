@@ -106,7 +106,7 @@ fn flatten_message(timed: &TimedMs1553Message, out: &mut VecDeque<TimestampedWor
     // Anchor word timing on absolute time when available, else the relative
     // time counter scaled to nanoseconds (§11.2.1.1i, 100 ns/tick).
     let start_ns: u64 = match timed.absolute_time {
-        Some(a) => u64::try_from(a.nanos().max(0)).unwrap_or(0),
+        Some(a) => u64::try_from(a.nanos().max(0)).unwrap_or(u64::MAX),
         None => timed.rtc.saturating_mul(irig106::RTC_TICK_NANOS),
     };
 
@@ -137,14 +137,18 @@ fn classify_syncs(words: &[u16], rt_to_rt: bool) -> Vec<SyncType> {
     if rt_to_rt {
         // RT-to-RT (§4.3.3.6.3): recv command, xmit command, xmit status,
         // data(1..N), recv status. The receive status is suppressed for the
-        // broadcast variant, so the trailing command/status word is best-effort.
+        // broadcast variant.
         if n >= 2 {
             syncs[1] = SyncType::CommandStatus;
         }
         if n >= 3 {
             syncs[2] = SyncType::CommandStatus;
         }
-        syncs[n - 1] = SyncType::CommandStatus;
+        let broadcast =
+            decode_command(words[0]).is_ok_and(milstd1553_core::CommandWord::is_broadcast);
+        if n >= 4 && !broadcast {
+            syncs[n - 1] = SyncType::CommandStatus;
+        }
         return syncs;
     }
 
@@ -349,6 +353,37 @@ mod tests {
         assert_eq!(observed[0].bus, BusId::A);
         assert_eq!(observed[1].message.command.rt_address.value(), 7);
         assert_eq!(observed[1].bus, BusId::B);
+    }
+
+    #[test]
+    fn rt_to_rt_trailing_status_only_when_not_broadcast() {
+        let command = |rt, tr| {
+            encode_command(
+                &CommandWord::new(
+                    RemoteTerminalAddress::new(rt).unwrap(),
+                    tr,
+                    Subaddress::new(2).unwrap(),
+                    2,
+                )
+                .unwrap(),
+            )
+        };
+        let transmit = command(9, TransmitReceive::Transmit);
+        // The broadcast variant has no receive status, so it is a word shorter.
+        for (receiver, len, last) in [(31, 5, SyncType::Data), (7, 6, SyncType::CommandStatus)] {
+            let words = [
+                command(receiver, TransmitReceive::Receive),
+                transmit,
+                0x4800,
+                0x1111,
+                0x2222,
+                0x3800,
+            ];
+            let syncs = classify_syncs(&words[..len], true);
+            assert_eq!(syncs[..3], [SyncType::CommandStatus; 3]);
+            assert_eq!(syncs[3], SyncType::Data);
+            assert_eq!(syncs[len - 1], last, "receiver {receiver}");
+        }
     }
 
     #[test]

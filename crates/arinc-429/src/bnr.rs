@@ -82,7 +82,7 @@ pub fn decode_raw(word: Arinc429Word) -> BnrValue {
 /// Decodes a BNR value against a [`ParameterDef`] (§2.4.5.2, §2.4.6).
 ///
 /// Extracts the magnitude bits `[lsb..=msb]`, reinstates the sign from bit 29
-/// as a two's-complement quantity, and—when
+/// as a two's-complement quantity if the parameter is signed, and—when
 /// [`ParameterDef::has_accuracy_bit`] is set—reads bit 11 as the accuracy
 /// flag (§2.4.5.2).
 ///
@@ -101,12 +101,12 @@ pub fn decode_value(word: Arinc429Word, def: &ParameterDef) -> Result<BnrValue> 
 
     let n = def.num_significant_bits();
     let magnitude = extract_field(word.raw(), def.lsb, def.msb);
-    let negative = word.sign_bit();
-    // `n <= 18` (validated: lsb >= 11, msb <= 28), so 2^n fits in i32 and the
+    let negative = def.signed && word.sign_bit();
+    // `n <= 19` (validated: lsb >= 11, msb <= 29), so 2^n fits in i32 and the
     // magnitude is at most 2^n - 1; the subtraction stays well within i32.
     #[allow(
         clippy::cast_possible_wrap,
-        reason = "magnitude has n <= 18 bits, never wraps i32"
+        reason = "magnitude has n <= 19 bits, never wraps i32"
     )]
     let unsigned = magnitude as i32;
     let signed_field = if negative {
@@ -140,11 +140,11 @@ pub fn decode_value(word: Arinc429Word, def: &ParameterDef) -> Result<BnrValue> 
 /// [`ParameterDef`], or if the scaled value is not finite.
 pub fn decode(word: Arinc429Word, def: &ParameterDef) -> Result<EngineeringValue> {
     let decoded = decode_value(word, def)?;
-    // `signed_field` magnitude is at most 2^18, exactly representable in f64,
+    // `signed_field` magnitude is below 2^19, exactly representable in f64,
     // so this conversion is lossless.
     #[allow(
         clippy::cast_precision_loss,
-        reason = "signed_field magnitude <= 2^18 is exact in f64"
+        reason = "signed_field magnitude < 2^19 is exact in f64"
     )]
     let value = f64::from(decoded.signed_field) * def.resolution;
     if !value.is_finite() {
@@ -235,6 +235,20 @@ mod tests {
         let word = Arinc429Word::from_u32(raw).with_correct_parity();
         let v = decode_value(word, &def).unwrap();
         assert_eq!(v.accuracy, Some(Accuracy::Degraded));
+    }
+
+    #[test]
+    fn unsigned_bnr_with_bit_29_set_is_positive() {
+        let word = Arinc429Word::from_u32((1 << 28) | (1 << 10)).with_correct_parity();
+        let def = ParameterDef::new(WordKind::Bnr, 29, 11, 1.0, false, None).unwrap();
+        let v = decode_value(word, &def).unwrap();
+        assert!(!v.negative);
+        assert_eq!(v.signed_field, (1 << 18) + 1);
+        assert!((decode(word, &def).unwrap().value - 262_145.0).abs() < f64::EPSILON);
+
+        // Bit 29 outside an unsigned span is not a sign bit either.
+        let def = ParameterDef::new(WordKind::Bnr, 28, 11, 1.0, false, None).unwrap();
+        assert_eq!(decode_value(word, &def).unwrap().signed_field, 1);
     }
 
     #[test]

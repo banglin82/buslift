@@ -75,7 +75,8 @@ pub struct OffloadConfig {
     /// Also archive every event to this `.ch10` recording, whatever the sink.
     #[serde(default)]
     pub ch10_archive_path: Option<String>,
-    /// Batch size before flushing.
+    /// Batch size before flushing. Ignored by the `nats` sink, which has its
+    /// own queue, and never applied to the Chapter 10 archive.
     pub batch_size: usize,
     /// Flush interval in milliseconds.
     pub flush_interval_ms: u64,

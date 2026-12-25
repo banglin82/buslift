@@ -10,8 +10,8 @@ use std::time::Duration;
 use milstd1553_bm::{BmEvent, BusMonitor};
 use milstd1553_io::{BusAdapter, BusCapture, Ch10ReplayAdapter, FileReplayAdapter, MockAdapter};
 use milstd1553_offload::{
-    Ch10Sink, JsonlSink, NatsConfig, NatsHandle, NatsSink, NormalizedEvent, PayloadEncoding,
-    RouterSink, Sink, SinkError, StreamKey, TeeSink,
+    Batcher, Ch10Sink, JsonlSink, NatsConfig, NatsHandle, NatsSink, NormalizedEvent,
+    PayloadEncoding, RouterSink, Sink, SinkError, StreamKey, TeeSink,
 };
 use tokio::time::Instant;
 
@@ -51,9 +51,14 @@ impl Metrics {
     }
 }
 
+/// A capture source the agent can also close on exit.
+trait Source: BusAdapter + BusCapture + Send {}
+
+impl<T: BusAdapter + BusCapture + Send> Source for T {}
+
 /// Build the capture source described by the config. Both supported adapters
 /// are passive (read-only).
-fn open_source(config: &Config) -> anyhow::Result<Box<dyn BusCapture + Send>> {
+fn open_source(config: &Config) -> anyhow::Result<Box<dyn Source>> {
     match config.adapter.r#type.as_str() {
         "replay" => {
             let path =
@@ -195,6 +200,11 @@ async fn open_output(config: &Config) -> anyhow::Result<Output> {
             open_jsonl(config)?
         }
     };
+    // Not for NATS, which has its own queue: a batch would hold events back
+    // from the archive and overrun that queue. The archive is never batched.
+    if nats.is_none() && config.offload.batch_size > 1 {
+        sink = Box::new(Batcher::new(sink, config.offload.batch_size));
+    }
     if let Some(path) = config.offload.ch10_archive_path.as_deref() {
         // The archive goes first so that its errors are the ones reported.
         sink = Box::new(TeeSink::new(open_ch10(path)?, sink));
@@ -300,6 +310,9 @@ pub async fn run(
     tracing::info!(agent = %config.agent.name, "agent started (passive capture)");
 
     let captured = capture(&config, source.as_mut(), &mut output, &metrics, &shutdown).await;
+    if let Err(e) = source.close() {
+        tracing::warn!(error = %e, "closing capture source failed");
+    }
     // Flush even after a capture error, so what was recorded is kept.
     let finished = output.finish().await;
     captured?;
@@ -310,7 +323,7 @@ pub async fn run(
 
 async fn capture(
     config: &Config,
-    source: &mut (dyn BusCapture + Send),
+    source: &mut dyn Source,
     output: &mut Output,
     metrics: &Metrics,
     shutdown: &AtomicBool,
@@ -324,7 +337,7 @@ async fn capture(
             Ok(Some(word)) => {
                 metrics.words.fetch_add(1, Ordering::Relaxed);
                 for ev in bm.push(word) {
-                    handle_event(&config.agent.name, ev, metrics, output).await?;
+                    handle_event(config, ev, metrics, output).await?;
                 }
             }
             Ok(None) => {
@@ -342,17 +355,27 @@ async fn capture(
                 break;
             }
         }
-        if !flush_interval.is_zero() && last_flush.elapsed() >= flush_interval {
+        if flush_due(flush_interval, last_flush.elapsed()) {
             let flushed = output.sink.flush();
             output.tolerate(flushed, metrics)?;
             last_flush = Instant::now();
         }
     }
+
+    // Surface messages still incomplete at end of capture.
+    for ev in bm.flush() {
+        handle_event(config, ev, metrics, output).await?;
+    }
     Ok(())
 }
 
+/// Whether a periodic flush is due; a zero interval disables it.
+fn flush_due(interval: Duration, since_last: Duration) -> bool {
+    !interval.is_zero() && since_last >= interval
+}
+
 async fn handle_event(
-    source: &str,
+    config: &Config,
     ev: BmEvent,
     metrics: &Metrics,
     output: &mut Output,
@@ -365,8 +388,12 @@ async fn handle_event(
             metrics.messages.fetch_add(1, Ordering::Relaxed);
             if !validation.is_valid() {
                 metrics.validation_errors.fetch_add(1, Ordering::Relaxed);
+                if !config.decode.preserve_invalid {
+                    return Ok(());
+                }
             }
-            let normalized = NormalizedEvent::from_message(source, &message, &validation);
+            let normalized =
+                NormalizedEvent::from_message(&config.agent.name, &message, &validation);
             output.wait_for_room().await;
             let sent = output.sink.send(&normalized);
             if output.tolerate(sent, metrics)? {
@@ -379,4 +406,17 @@ async fn handle_event(
         _ => {}
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn periodic_flush_honours_the_interval() {
+        let interval = Duration::from_millis(100);
+        assert!(!flush_due(interval, Duration::from_millis(99)));
+        assert!(flush_due(interval, interval));
+        assert!(!flush_due(Duration::ZERO, Duration::from_secs(60)));
+    }
 }

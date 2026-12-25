@@ -329,6 +329,7 @@ fn replay_events(path: &str) -> anyhow::Result<(String, Vec<BmEvent>)> {
             Err(e) => return Err(anyhow::anyhow!(e)),
         }
     }
+    events.extend(bm.flush());
     adapter.close().ok();
     Ok((name, events))
 }
@@ -753,6 +754,7 @@ pub fn replay_ch10(path: &str, json_out: bool) -> anyhow::Result<()> {
             Err(e) => bail!("replay error: {e}"),
         }
     }
+    events.extend(bm.flush());
     summarize_events(&events, json_out);
     Ok(())
 }
@@ -1014,5 +1016,38 @@ mod arinc429_tests {
         assert_eq!(csv_escape("Altitude").as_ref(), "Altitude");
         assert_eq!(csv_escape("a,b").as_ref(), "\"a,b\"");
         assert_eq!(csv_escape("say \"hi\"").as_ref(), "\"say \"\"hi\"\"\"");
+    }
+}
+
+#[cfg(test)]
+mod replay_tests {
+    use super::*;
+
+    #[test]
+    fn replay_surfaces_trailing_incomplete_message() {
+        let command = milstd1553_core::CommandWord::new(
+            milstd1553_core::RemoteTerminalAddress::new(3).unwrap(),
+            milstd1553_core::TransmitReceive::Receive,
+            milstd1553_core::Subaddress::new(1).unwrap(),
+            2,
+        )
+        .unwrap();
+        let word = TimestampedWord::new(
+            milstd1553_codec::raw_from_command(&command),
+            Timestamp::from_nanos(0),
+            BusId::A,
+        );
+        let path =
+            std::env::temp_dir().join(format!("buslift-truncated-{}.jsonl", std::process::id()));
+        std::fs::write(&path, serde_json::to_string(&word).unwrap()).unwrap();
+
+        let result = replay_events(path.to_str().unwrap());
+        std::fs::remove_file(&path).ok();
+
+        let (_, events) = result.unwrap();
+        assert!(events.iter().any(|e| matches!(
+            e,
+            BmEvent::MessageObserved { validation, .. } if !validation.is_valid()
+        )));
     }
 }

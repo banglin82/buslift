@@ -22,3 +22,10 @@ serde = ["milstd1553-core/serde", "dep:serde"]
 milstd1553-core = { workspace = true }
 milstd1553-codec = { workspace = true }
 serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+
+[[bench]]
+name = "validate"
+harness = false

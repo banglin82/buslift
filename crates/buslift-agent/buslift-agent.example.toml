@@ -18,6 +18,7 @@ preserve_invalid = true
 [offload]
 # Sinks: "jsonl" / "stdout", "ch10" (needs ch10_path) or "nats".
 sink = "jsonl"
+# Events per write. Ignored by the "nats" sink, which has its own queue.
 batch_size = 100
 flush_interval_ms = 500
 # Also archive every event to a Chapter 10 recording, alongside any sink. An
