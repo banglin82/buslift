@@ -3,7 +3,7 @@
 //! This is the schema other systems consume. It preserves the raw words even
 //! when decoding/validation fails, so malformed traffic is never discarded
 //! (a core requirement). The shape mirrors the documented example event; see
-//! `docs/schema/event.schema.json`.
+//! `docs/schema/normalized-event.schema.json`.
 
 use milstd1553_codec::{encode_command, encode_data, encode_status};
 use milstd1553_core::{Message, MessageType, TimestampedMessage};
@@ -20,6 +20,12 @@ pub struct NormalizedEvent {
     pub schema_version: String,
     /// Capture source (adapter name).
     pub source: String,
+    /// Aircraft / tail identifier (e.g. `"tail-687"`), when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub aircraft_id: Option<String>,
+    /// Flight / sortie identifier (e.g. `"2026-12-31T1400Z"`), when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flight_id: Option<String>,
     /// Bus channel (`"A"`, `"B"`, `"unknown"`).
     pub bus: String,
     /// Capture timestamp in nanoseconds since the capture epoch.
@@ -77,6 +83,18 @@ pub struct FindingView {
     pub summary: String,
     /// Optional numeric detail.
     pub detail: Option<i64>,
+}
+
+/// Parse a `0x`-prefixed (or bare) hex word, saturating to 16 bits. Malformed
+/// strings parse as zero rather than panicking, so a sink never drops an
+/// event (raw words are still recorded for everything that parses).
+fn parse_hex_word(word: &str) -> u16 {
+    let trimmed = word.trim();
+    let hex = trimmed
+        .strip_prefix("0x")
+        .or_else(|| trimmed.strip_prefix("0X"))
+        .unwrap_or(trimmed);
+    u16::from_str_radix(hex, 16).unwrap_or(0)
 }
 
 impl FindingView {
@@ -208,6 +226,8 @@ impl NormalizedEvent {
         Self {
             schema_version: SCHEMA_VERSION.to_string(),
             source: source.to_string(),
+            aircraft_id: None,
+            flight_id: None,
             bus: bus_str(tmsg.bus).to_string(),
             timestamp_ns: tmsg.timestamp.as_nanos(),
             event_type: "message_observed".to_string(),
@@ -230,6 +250,38 @@ impl NormalizedEvent {
         }
     }
 
+    /// The raw 16-bit bus words, parsed from their `0x`-prefixed hex form
+    /// (malformed entries yield zero).
+    pub fn raw_word_values(&self) -> impl Iterator<Item = u16> + '_ {
+        self.raw_words.iter().map(|w| parse_hex_word(w))
+    }
+
+    /// Stamp the aircraft and flight identifiers that are `Some`.
+    #[must_use]
+    pub fn with_tags(mut self, aircraft_id: Option<&str>, flight_id: Option<&str>) -> Self {
+        if let Some(aircraft) = aircraft_id {
+            self.aircraft_id = Some(aircraft.to_string());
+        }
+        if let Some(flight) = flight_id {
+            self.flight_id = Some(flight.to_string());
+        }
+        self
+    }
+
+    /// Tag the event with an aircraft / tail identifier.
+    #[must_use]
+    pub fn with_aircraft_id(mut self, aircraft_id: impl Into<String>) -> Self {
+        self.aircraft_id = Some(aircraft_id.into());
+        self
+    }
+
+    /// Tag the event with a flight / sortie identifier.
+    #[must_use]
+    pub fn with_flight_id(mut self, flight_id: impl Into<String>) -> Self {
+        self.flight_id = Some(flight_id.into());
+        self
+    }
+
     /// Serialize to a single JSON line (no trailing newline).
     ///
     /// # Errors
@@ -237,5 +289,17 @@ impl NormalizedEvent {
     /// for this always-serializable type).
     pub fn to_json_line(&self) -> Result<String, serde_json::Error> {
         serde_json::to_string(self)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_hex_word;
+
+    #[test]
+    fn parse_hex_word_is_lenient() {
+        assert_eq!(parse_hex_word("0xABCD"), 0xABCD);
+        assert_eq!(parse_hex_word("1234"), 0x1234);
+        assert_eq!(parse_hex_word("not-hex"), 0);
     }
 }

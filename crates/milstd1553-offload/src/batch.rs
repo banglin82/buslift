@@ -100,3 +100,39 @@ impl<P: Sink, D: Sink> Sink for DeadLetterSink<P, D> {
         self.dead_letter.flush()
     }
 }
+/// Sends every event to two sinks, e.g. a primary columnar sink plus an
+/// archival `.ch10` writer.
+///
+/// Both sinks always receive the event: an error from the primary does not
+/// stop the secondary, and the primary's error (if any) is returned first.
+#[derive(Debug)]
+pub struct TeeSink<A, B> {
+    primary: A,
+    secondary: B,
+}
+
+impl<A, B> TeeSink<A, B> {
+    /// Tee `primary` and `secondary`.
+    pub fn new(primary: A, secondary: B) -> Self {
+        Self { primary, secondary }
+    }
+
+    /// Consume the tee and return both sinks.
+    pub fn into_inner(self) -> (A, B) {
+        (self.primary, self.secondary)
+    }
+}
+
+impl<A: Sink, B: Sink> Sink for TeeSink<A, B> {
+    fn send(&mut self, event: &NormalizedEvent) -> Result<(), SinkError> {
+        let a = self.primary.send(event);
+        let b = self.secondary.send(event);
+        a.and(b)
+    }
+
+    fn flush(&mut self) -> Result<(), SinkError> {
+        let a = self.primary.flush();
+        let b = self.secondary.flush();
+        a.and(b)
+    }
+}

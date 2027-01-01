@@ -22,7 +22,12 @@
 
 use std::collections::VecDeque;
 
-use irig106::{Ch10File, ChecksumPolicy, TimedMs1553Message};
+use irig106::body::data_type;
+use irig106::ms1553::Ms1553Reader;
+use irig106::{
+    AbsoluteTime, Ch10File, ChecksumPolicy, PacketReader, ReaderOptions, SecondaryTime,
+    TimeCorrelation, TimedMs1553Message,
+};
 use milstd1553_codec::decode_command;
 use milstd1553_core::{BusId, RawWord, SyncType, Timestamp, TimestampedWord, TransmitReceive};
 
@@ -88,6 +93,85 @@ impl Ch10ReplayAdapter {
     #[must_use]
     pub fn remaining(&self) -> usize {
         self.words.len()
+    }
+}
+
+/// Stateful, per-aircraft decoder for individually delivered Chapter 11
+/// packets (e.g. reassembled from live UDP datagrams).
+///
+/// Unlike [`Ch10ReplayAdapter`], which sees a whole recording, this keeps the
+/// RTC-to-absolute-time correlation learned from IEEE-1588 secondary headers
+/// across calls, so each aircraft stream needs its own decoder.
+#[derive(Debug, Clone)]
+pub struct Ch10PacketDecoder {
+    correlation: Option<TimeCorrelation>,
+    options: ReaderOptions,
+}
+
+impl Default for Ch10PacketDecoder {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Ch10PacketDecoder {
+    /// A decoder with the strict checksum policy (§11.2.1.1j).
+    #[must_use]
+    pub fn new() -> Self {
+        Self::with_policy(ChecksumPolicy::Strict)
+    }
+
+    /// A decoder with an explicit checksum policy.
+    #[must_use]
+    pub fn with_policy(policy: ChecksumPolicy) -> Self {
+        Self {
+            correlation: None,
+            options: policy.reader_options(),
+        }
+    }
+
+    /// The time correlation learned so far, if any.
+    #[must_use]
+    pub fn time_correlation(&self) -> Option<TimeCorrelation> {
+        self.correlation
+    }
+
+    /// Decode one Chapter 11 packet. Updates the time correlation from an
+    /// IEEE-1588 secondary header (§11.2.1.2) and, for 1553 packets, returns
+    /// the contained messages flattened into timestamped words. Malformed or
+    /// non-1553 packets yield no words.
+    pub fn decode_packet(&mut self, packet_bytes: &[u8]) -> Vec<TimestampedWord> {
+        let Some(Ok(packet)) = PacketReader::with_options(packet_bytes, self.options).next() else {
+            return Vec::new();
+        };
+        let header = packet.header();
+        if let Some(sec) = packet.secondary_header()
+            && let SecondaryTime::Ieee1588 {
+                seconds,
+                nanoseconds,
+            } = sec.time
+        {
+            let abs = i128::from(seconds) * 1_000_000_000 + i128::from(nanoseconds);
+            self.correlation = Some(TimeCorrelation::new(
+                header.rtc,
+                AbsoluteTime::from_nanos(abs),
+            ));
+        }
+        let mut words = VecDeque::new();
+        if header.data_type == data_type::MIL_STD_1553_FORMAT_1
+            && let Ok(reader) = Ms1553Reader::new(packet.body())
+        {
+            for message in reader.filter_map(Result::ok) {
+                let timed = TimedMs1553Message {
+                    channel_id: header.channel_id,
+                    rtc: message.ipts,
+                    absolute_time: self.correlation.map(|c| c.absolute_at(message.ipts)),
+                    message,
+                };
+                flatten_message(&timed, &mut words);
+            }
+        }
+        words.into()
     }
 }
 
@@ -407,5 +491,57 @@ mod tests {
                 SyncType::Data
             ]
         );
+    }
+
+    #[test]
+    fn packet_decoder_decodes_packets_fed_one_at_a_time() {
+        let bytes = recording_with(vec![
+            (bc_to_rt_words(5, 1, &[0x1111, 0x2222]), false),
+            (bc_to_rt_words(7, 3, &[0xABCD]), true),
+        ]);
+        // Split the recording into its packets on the header length field.
+        let mut packets = Vec::new();
+        let mut rest = bytes.as_slice();
+        while rest.len() >= 8 {
+            let len = u32::from_le_bytes(rest[4..8].try_into().unwrap()) as usize;
+            packets.push(&rest[..len]);
+            rest = &rest[len..];
+        }
+        assert_eq!(packets.len(), 4, "tmats + time + 2 x 1553");
+
+        let mut decoder = Ch10PacketDecoder::new();
+        assert_eq!(decoder.decode_packet(packets[0]).len(), 0);
+        assert_eq!(decoder.decode_packet(packets[1]).len(), 0);
+        let first = decoder.decode_packet(packets[2]);
+        assert!(decoder.time_correlation().is_some());
+        let second = decoder.decode_packet(packets[3]);
+        assert_eq!((first.len(), second.len()), (4, 3));
+        // Absolute time: the second message sits 1 ms after the first.
+        assert_eq!(second[0].timestamp.since(first[0].timestamp), 1_000_000);
+
+        let mut bm = BusMonitor::new();
+        let mut events: Vec<_> = first
+            .into_iter()
+            .chain(second)
+            .flat_map(|w| bm.push(w))
+            .collect();
+        events.extend(bm.flush());
+        let observed: Vec<_> = events
+            .into_iter()
+            .filter_map(|ev| match ev {
+                BmEvent::MessageObserved { message, .. } => Some(message),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(observed.len(), 2);
+        assert_eq!(observed[0].message.command.rt_address.value(), 5);
+        assert_eq!(observed[1].message.command.rt_address.value(), 7);
+        assert_eq!(observed[1].bus, BusId::B);
+    }
+
+    #[test]
+    fn packet_decoder_ignores_garbage() {
+        let mut decoder = Ch10PacketDecoder::default();
+        assert_eq!(decoder.decode_packet(&[1, 2, 3]).len(), 0);
     }
 }

@@ -5,7 +5,8 @@ validation, and offload to external processing systems.
 
 `buslift` retrieves MIL-STD-1553 bus traffic from hardware adapters, decodes and
 validates it against MIL-STD-1553C, normalizes it into versioned structured
-records, and offloads those records to downstream systems (file/JSONL today;
+records, and offloads those records to downstream systems (file/JSONL, Apache Parquet
+(Zstd) and Apache Arrow IPC today;
 NATS/Kafka/gRPC/HTTP/S3 scaffolded).
 
 > **Safety first.** The default build is **passive, read-only** bus monitoring.
@@ -65,6 +66,26 @@ cargo run -p buslift-agent -- agent.toml
 `decode-word`, `validate-word`, `decode-message`, `validate-message`,
 `replay-file`, `capture`, `offload-test`, `print-capabilities`,
 `generate-fixtures`, `compliance-report`. Each supports `--json`.
+
+Multi-aircraft: `buslift-agent` runs several `[[streams]]` concurrently, or a
+live `ch10-udp` receiver that demultiplexes aircraft by peer and Format 3 source
+ID, each with isolated state and Hive-partitioned output
+(`aircraft_id=<id>/flight_id=<id>/rt_address=<n>/events.parquet`). Events carry
+optional `aircraft_id` / `flight_id`; `buslift capture` and `decode-arinc429`
+accept `--aircraft` / `--flight`.
+
+Chapter 10 per flight: `sink = "ch10"` writes one `recording.ch10` per flight,
+`offload.ch10_archive_dir` archives every flight (raw packets verbatim for
+`ch10-udp`) alongside any other sink, and live `ch10-udp` flights rotate on a
+new TMATS packet or `flight_gap_ms` silence (`<flight_id>-002`, ...).
+`buslift capture --format ch10 -o file.ch10` writes a recording from a replay.
+
+Columnar output (Apache Arrow IPC / Parquet, on by default in `buslift-cli`):
+`capture --format <jsonl|parquet|arrow|arrow-stream> [-o PATH]` and
+`decode-arinc429 --parquet PATH` / `--arrow PATH` (`-` streams Arrow IPC to
+stdout). `buslift-agent` offers `sink = "parquet" | "arrow" | "arrow-stream"`
+(with `offload.path`, or one file per stream via `split_by`). In
+`milstd1553-offload` these are opt-in via the `arrow` / `parquet` features.
 
 ## Normalized output
 

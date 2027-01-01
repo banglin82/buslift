@@ -83,7 +83,7 @@ pub use packet::{
 };
 pub use reader::{PacketReader, RawPacket, ReaderOptions};
 pub use secondary::{SECONDARY_HEADER_LEN, SecondaryHeader, SecondaryTime};
-pub use stream::{StreamReassembler, UdpTransferHeader};
+pub use stream::{MultiSourceReassembler, SourceStreamId, StreamReassembler, UdpTransferHeader};
 pub use time::{AbsoluteTime, RTC_FREQUENCY_HZ, RTC_MAX, RTC_TICK_NANOS, TimeCorrelation};
 pub use trailer::{DataChecksum, compute_data_checksum, verify_data_checksum};
 pub use writer::PacketWriter;

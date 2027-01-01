@@ -2,10 +2,13 @@
 
 Graph decoded ARINC 429 flight parameters straight from `buslift`.
 
-`buslift decode-arinc429 --csv` emits a tidy long-format time series
-(`t_s,label,param,value,unit`, one row per decoded valid word), so plotting is
-just **decode → CSV → plot**. `plot_arinc429.py` reads that CSV and draws one
-value-vs-time panel per ARINC 429 label.
+`buslift decode-arinc429` emits a tidy long-format time series (one row per
+decoded valid word) as CSV (`--csv`), Apache Parquet (`--parquet PATH`, Zstd) or
+Apache Arrow IPC (`--arrow PATH`; `-` streams to stdout), so plotting is just
+**decode → file → plot**. `plot_arinc429.py` auto-detects `.parquet`,
+`.arrow`/`.feather`/`.ipc` or `.csv` input and draws one value-vs-time panel per
+ARINC 429 label. The columnar files carry `timestamp_ns,t_s,label,label_octal,
+param,value,unit`.
 
 ## Run it (in-repo NASA sample)
 
@@ -23,6 +26,16 @@ cargo run -p buslift-cli -- decode-arinc429 testdata/ch10/nasa/687200109140804.c
 
 # 2) plot it (defaults to the 6 air-data / radio-alt parameters)
 python3 examples/plot-arinc429/plot_arinc429.py nasa.csv nasa_flight.png
+```
+
+Or via Parquet (smaller and typed; no CSV parsing):
+
+```sh
+cargo run -p buslift-cli -- decode-arinc429 testdata/ch10/nasa/687200109140804.ch10 \
+  --icd testdata/ch10/nasa/Eqp_006_Air_Data_System.csv \
+  --icd testdata/ch10/nasa/Eqp_007_Radio_Altimeter.csv --parquet nasa.parquet
+
+python3 examples/plot-arinc429/plot_arinc429.py nasa.parquet nasa_flight.png
 ```
 
 Result:
@@ -52,5 +65,5 @@ python3 examples/plot-arinc429/plot_arinc429.py nasa.csv out.png --labels 203,20
 | 212 | Altitude Rate | ft/min |
 | 164 | Radio Height | ft |
 
-The same script works on any `decode-arinc429 --csv` output (any recording +
+The same script works on any `decode-arinc429` CSV/Parquet/Arrow output (any recording +
 ICD), not just the NASA sample.

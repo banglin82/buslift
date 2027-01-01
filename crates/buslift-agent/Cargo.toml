@@ -18,7 +18,11 @@ name = "buslift-agent"
 path = "src/main.rs"
 
 [features]
-default = []
+default = ["parquet"]
+# Apache Arrow IPC sinks (`arrow`, `arrow-stream`).
+arrow = ["milstd1553-offload/arrow"]
+# Apache Parquet (Zstd) sink.
+parquet = ["arrow", "milstd1553-offload/parquet"]
 # Prometheus metrics endpoint (scaffold).
 metrics = []
 # OpenTelemetry trace export (scaffold).
@@ -29,6 +33,7 @@ milstd1553-core = { workspace = true, features = ["serde"] }
 milstd1553-bm = { workspace = true, features = ["serde"] }
 milstd1553-io = { workspace = true, features = ["replay", "ch10"] }
 milstd1553-offload = { workspace = true }
+irig106 = { workspace = true }
 tokio = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -40,3 +45,6 @@ tracing-subscriber = { workspace = true }
 [dev-dependencies]
 tempfile = "3"
 milstd1553-codec = { workspace = true }
+arrow-array = { workspace = true }
+arrow-ipc = { workspace = true }
+parquet = { workspace = true }
