@@ -39,7 +39,7 @@ pub use placeholder::PlaceholderAdapter;
 pub use replay::FileReplayAdapter;
 
 #[cfg(feature = "ch10")]
-pub use ch10_replay::Ch10ReplayAdapter;
+pub use ch10_replay::{Ch10PacketDecoder, Ch10ReplayAdapter};
 
 #[cfg(feature = "unstable-hardware")]
 pub use adapter::TransmitCapable;

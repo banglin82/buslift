@@ -75,6 +75,24 @@ fn bench_sinks(c: &mut Criterion) {
         });
     });
 
+    #[cfg(feature = "arrow")]
+    group.bench_function("arrow_ipc_sink", |b| {
+        b.iter(|| {
+            let mut sink = milstd1553_offload::ArrowIpcSink::try_new(Vec::new()).unwrap();
+            drive(&mut sink, &events);
+            black_box(sink.finish().unwrap().len())
+        });
+    });
+
+    #[cfg(feature = "parquet")]
+    group.bench_function("parquet_sink", |b| {
+        b.iter(|| {
+            let mut sink = milstd1553_offload::ParquetSink::try_new(Vec::new()).unwrap();
+            drive(&mut sink, &events);
+            black_box(sink.finish().unwrap().len())
+        });
+    });
+
     group.finish();
 }
 

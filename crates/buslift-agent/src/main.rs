@@ -9,13 +9,17 @@
 //! The agent never transmits onto a bus. See `docs/safety.md`.
 
 mod config;
+mod flight;
+mod metrics;
+mod output;
 mod run;
+mod udp;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use config::Config;
-use run::Metrics;
+use metrics::Metrics;
 
 fn print_usage() {
     eprintln!(
@@ -68,6 +72,7 @@ async fn main() -> anyhow::Result<()> {
     init_logging(&config.observability.log_format);
 
     if check_only {
+        run::validate_config(&config)?;
         tracing::info!("config OK");
         println!("{}", toml::to_string_pretty(&config)?);
         return Ok(());

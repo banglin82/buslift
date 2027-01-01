@@ -30,11 +30,20 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets --locked
 
+      - name: Clippy (offload parquet)
+        run: cargo clippy -p milstd1553-offload --features parquet --all-targets --locked
+
       - name: Build
         run: cargo build --workspace --locked
 
       - name: Test
         run: cargo test --workspace --locked
+
+      - name: Test (offload parquet)
+        run: cargo test -p milstd1553-offload --features parquet --locked
+
+      - name: Check (no default features)
+        run: cargo check -p buslift-cli --no-default-features --locked && cargo check -p buslift-agent --no-default-features --locked
 
       - name: Property tests
         run: cargo test -p milstd1553-sim --features proptest --locked

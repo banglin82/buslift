@@ -17,8 +17,12 @@ workspace = true
 # `arinc429` exposes the `decode-arinc429-word` command and the ARINC 429
 # (`0x38`) statistics in `ch10-info`, enabling the matching `irig106` feature.
 # On by default; build with `--no-default-features` to drop ARINC 429 support.
-default = ["arinc429"]
+default = ["arinc429", "parquet"]
 arinc429 = ["dep:arinc-429", "irig106/arinc429"]
+# Apache Arrow IPC output (`--arrow`, `capture --format arrow`).
+arrow = ["milstd1553-offload/arrow", "dep:arrow-array", "dep:arrow-schema", "dep:arrow-ipc"]
+# Apache Parquet (Zstd) output (`--parquet`, `capture --format parquet`).
+parquet = ["arrow", "milstd1553-offload/parquet", "dep:parquet"]
 
 [[bin]]
 name = "buslift"
@@ -37,3 +41,7 @@ milstd1553-sim = { workspace = true }
 clap = { workspace = true }
 anyhow = { workspace = true }
 serde_json = { workspace = true }
+arrow-array = { workspace = true, optional = true }
+arrow-schema = { workspace = true, optional = true }
+arrow-ipc = { workspace = true, optional = true }
+parquet = { workspace = true, optional = true }

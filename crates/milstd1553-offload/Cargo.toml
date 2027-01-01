@@ -25,6 +25,10 @@ s3 = []
 http = []
 # OpenTelemetry tracing hooks (scaffold).
 otel = []
+# Apache Arrow record batches and Arrow IPC (file/stream) sink.
+arrow = ["std", "dep:arrow-array", "dep:arrow-schema", "dep:arrow-ipc"]
+# Apache Parquet (Zstd) sink; builds on the Arrow batch builder.
+parquet = ["arrow", "dep:parquet"]
 
 [dependencies]
 milstd1553-core = { workspace = true, features = ["serde"] }
@@ -34,10 +38,15 @@ irig106 = { workspace = true }
 thiserror = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+arrow-array = { workspace = true, optional = true }
+arrow-schema = { workspace = true, optional = true }
+arrow-ipc = { workspace = true, optional = true }
+parquet = { workspace = true, optional = true }
 
 [dev-dependencies]
 milstd1553-core = { workspace = true, features = ["serde"] }
 criterion = { workspace = true }
+bytes = "1"
 
 [[bench]]
 name = "route"

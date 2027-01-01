@@ -24,6 +24,14 @@
       "type": "string",
       "description": "Capture source / adapter name."
     },
+    "aircraft_id": {
+      "type": ["string", "null"],
+      "description": "Aircraft / tail identifier, when known."
+    },
+    "flight_id": {
+      "type": ["string", "null"],
+      "description": "Flight / sortie identifier, when known."
+    },
     "bus": {
       "type": "string",
       "enum": ["A", "B"],

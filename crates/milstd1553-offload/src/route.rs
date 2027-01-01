@@ -23,6 +23,12 @@ use crate::sink::{Sink, SinkError};
 /// separate isolated streams.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StreamKey {
+    /// Capture source / adapter name.
+    Source,
+    /// Aircraft / tail identifier (`"unknown"` when the event has none).
+    Aircraft,
+    /// Flight / sortie identifier (`"unknown"` when the event has none).
+    Flight,
     /// Bus channel (`"A"`/`"B"`), isolating redundant buses.
     Bus,
     /// Commanding remote-terminal address (§4.3.3.5.1.2).
@@ -40,6 +46,15 @@ impl StreamKey {
     #[must_use]
     pub fn key_of(self, event: &NormalizedEvent) -> String {
         match self {
+            StreamKey::Source => event.source.clone(),
+            StreamKey::Aircraft => event
+                .aircraft_id
+                .clone()
+                .unwrap_or_else(|| "unknown".to_string()),
+            StreamKey::Flight => event
+                .flight_id
+                .clone()
+                .unwrap_or_else(|| "unknown".to_string()),
             StreamKey::Bus => event.bus.clone(),
             StreamKey::RtAddress => event.rt_address.to_string(),
             StreamKey::Subaddress => event
@@ -48,6 +63,59 @@ impl StreamKey {
             StreamKey::MessageType => event.message_type.clone(),
         }
     }
+
+    /// The Hive partition column name for this dimension (e.g. `rt_address`
+    /// in `rt_address=3/`).
+    #[must_use]
+    pub const fn partition_name(self) -> &'static str {
+        match self {
+            StreamKey::Source => "source",
+            StreamKey::Aircraft => "aircraft_id",
+            StreamKey::Flight => "flight_id",
+            StreamKey::Bus => "bus",
+            StreamKey::RtAddress => "rt_address",
+            StreamKey::Subaddress => "subaddress",
+            StreamKey::MessageType => "message_type",
+        }
+    }
+}
+
+/// Make `value` safe to use as a single path component: ASCII alphanumerics,
+/// `-`, `_` and `.` are kept, everything else becomes `_`, and an empty value
+/// or one that would name the current/parent directory becomes `"unknown"`,
+/// so a partition value can never escape its base directory.
+#[must_use]
+pub fn sanitize_partition_value(value: &str) -> String {
+    let cleaned: String = value
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    if matches!(cleaned.as_str(), "" | "." | "..") {
+        "unknown".to_string()
+    } else {
+        cleaned
+    }
+}
+
+/// Build a Hive-style partition directory
+/// `<base>/<col>=<value>/<col>=<value>/...`, sanitizing each value with
+/// [`sanitize_partition_value`].
+#[must_use]
+pub fn hive_partition_dir(
+    base: &std::path::Path,
+    partitions: &[(&str, &str)],
+) -> std::path::PathBuf {
+    partitions
+        .iter()
+        .fold(base.to_path_buf(), |dir, (col, val)| {
+            dir.join(format!("{col}={}", sanitize_partition_value(val)))
+        })
 }
 
 impl std::str::FromStr for StreamKey {
@@ -55,12 +123,15 @@ impl std::str::FromStr for StreamKey {
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s.trim().to_ascii_lowercase().as_str() {
+            "source" => Ok(StreamKey::Source),
+            "aircraft" | "aircraft_id" | "aircraft-id" | "tail" => Ok(StreamKey::Aircraft),
+            "flight" | "flight_id" | "flight-id" | "sortie" => Ok(StreamKey::Flight),
             "bus" | "channel" => Ok(StreamKey::Bus),
             "rt" | "rt_address" | "rt-address" | "rtaddress" => Ok(StreamKey::RtAddress),
             "sa" | "subaddress" | "sub-address" => Ok(StreamKey::Subaddress),
             "message_type" | "message-type" | "messagetype" | "type" => Ok(StreamKey::MessageType),
             other => Err(format!(
-                "unknown stream key `{other}` (expected one of: bus, rt, subaddress, message_type)"
+                "unknown stream key `{other}` (expected one of: source, aircraft, flight, bus, rt, subaddress, message_type)"
             )),
         }
     }

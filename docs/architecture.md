@@ -17,7 +17,7 @@ no knowledge of either end.
                   │ uses                ┌──────────────────────────┐
    ┌───────────────────────┐           │ milstd1553-offload        │
    │ milstd1553-codec       │◀──uses────│ NormalizedEvent + Sink    │
-   │ milstd1553-validate    │           │ jsonl/file (+ scaffolds)  │
+   │ milstd1553-validate    │           │ jsonl/arrow/parquet (+…)  │
    │ milstd1553-core        │           └──────────────────────────┘
    └───────────────────────┘
 ```
@@ -59,8 +59,25 @@ no knowledge of either end.
    composable wrappers. `FilterSink`/`RouterSink` break one capture out into
    isolated streams (by `StreamKey`: bus/RT/subaddress/message type).
    NATS/Kafka/gRPC/HTTP/S3 are feature-gated scaffolds that currently return
-   `SinkError::NotImplemented`. `Ch10Sink` writes the event stream out as an
+   `SinkError::NotImplemented`. `NormalizedEvent` carries optional
+   `aircraft_id`/`flight_id`; `StreamKey` can route by `source`, `aircraft`,
+   `flight` and the helpers `hive_partition_dir`/`sanitize_partition_value`
+   build safe Hive-style (`col=value/`) output paths. With the opt-in `arrow` / `parquet` features,
+   `ArrowIpcSink` (file or stream) and `ParquetSink` (Zstd) write the same
+   events as fully typed columns (`normalized_event_schema`); both batch rows
+   internally and finalize their footer on `finish()` or `Drop`. `Ch10Sink` writes the event stream out as an
    IRIG-106 Chapter 10 recording.
+
+   `TeeSink` duplicates events to a second sink (e.g. a `Ch10Sink` archive).
+   **Multi-aircraft ingest** — `irig106::MultiSourceReassembler` keys
+   UDP reassembly by `(peer, Format 3 src_id)` so aircraft sharing channel IDs
+   never mix, and `milstd1553_io::Ch10PacketDecoder` carries per-aircraft time
+   correlation across individually delivered packets. `buslift-agent` runs one
+   isolated task per `[[streams]]` entry and, for `ch10-udp`, one pipeline
+   (decoder + bus monitor + sink) per source. Each pipeline rotates to a fresh
+   flight (own sink, `.ch10` archive of the verbatim packets, decoder and bus
+   monitor) on a new TMATS or a silent gap, so one aircraft's recordings never
+   mix flights.
 
 7. **Recording/transport framing (`irig106`)** — IRIG-106 Chapter 11 packet
    framing (header/secondary-header/trailer) with a bounds-safe, no-panic

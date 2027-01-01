@@ -5,6 +5,8 @@
 //! `--json` flag for machine-readable output in addition to a human-readable
 //! default.
 
+#[cfg(all(feature = "arinc429", feature = "arrow"))]
+mod arrow_export;
 mod commands;
 mod icd;
 mod util;
@@ -48,6 +50,24 @@ enum FixtureKind {
     RtToBc,
     /// Mode command without data.
     Mode,
+}
+
+/// Output format for `capture`.
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+enum CaptureFormat {
+    /// One JSON object per line.
+    Jsonl,
+    /// IRIG-106 Chapter 10 recording (requires `--out`).
+    Ch10,
+    /// Zstd-compressed Apache Parquet file (requires `--out`).
+    #[cfg(feature = "parquet")]
+    Parquet,
+    /// Apache Arrow IPC file (requires `--out`).
+    #[cfg(feature = "arrow")]
+    Arrow,
+    /// Apache Arrow IPC stream (stdout when `--out` is omitted).
+    #[cfg(feature = "arrow")]
+    ArrowStream,
 }
 
 #[derive(Debug, Subcommand)]
@@ -106,6 +126,19 @@ enum Command {
         /// Capture source name recorded in events.
         #[arg(long, default_value = "buslift-cli")]
         source: String,
+        /// Output format.
+        #[arg(long, value_enum, default_value_t = CaptureFormat::Jsonl)]
+        format: CaptureFormat,
+        /// Output file (required for `parquet`/`arrow`; defaults to stdout
+        /// for `jsonl`/`arrow-stream`).
+        #[arg(short = 'o', long, value_name = "PATH")]
+        out: Option<String>,
+        /// Aircraft / tail identifier stamped on every event.
+        #[arg(long)]
+        aircraft: Option<String>,
+        /// Flight / sortie identifier stamped on every event.
+        #[arg(long)]
+        flight: Option<String>,
     },
     /// Build a sample event and push it through an offload sink.
     OffloadTest {
@@ -184,6 +217,24 @@ enum Command {
         /// Emit a JSON per-label summary instead of human-readable text.
         #[arg(long)]
         json: bool,
+        /// Aircraft / tail identifier recorded in `--parquet` / `--arrow` output.
+        #[cfg(feature = "arrow")]
+        #[arg(long)]
+        aircraft: Option<String>,
+        /// Flight / sortie identifier recorded in `--parquet` / `--arrow` output.
+        #[cfg(feature = "arrow")]
+        #[arg(long)]
+        flight: Option<String>,
+        /// Write the decoded time series to a Zstd-compressed Parquet file
+        /// (`timestamp_ns,t_s,label,label_octal,param,value,unit`).
+        #[cfg(feature = "parquet")]
+        #[arg(long, value_name = "PATH", conflicts_with_all = ["csv", "json", "arrow"])]
+        parquet: Option<String>,
+        /// Write the decoded time series to an Arrow IPC file; `-` streams
+        /// Arrow IPC to stdout.
+        #[cfg(feature = "arrow")]
+        #[arg(long, value_name = "PATH", conflicts_with_all = ["csv", "json"])]
+        arrow: Option<String>,
     },
     /// Print the standard traceability / compliance matrix.
     ComplianceReport {
@@ -201,9 +252,28 @@ fn main() -> anyhow::Result<()> {
         Command::DecodeMessage { words, json } => commands::decode_message(&words, json),
         Command::ValidateMessage { words, json } => commands::validate_message(&words, json),
         Command::ReplayFile { path, json } => commands::replay_file(&path, json),
-        Command::Capture { replay, source } => commands::capture(&replay, &source),
+        Command::Capture {
+            replay,
+            source,
+            format,
+            out,
+            aircraft,
+            flight,
+        } => commands::capture(
+            &replay,
+            &source,
+            format,
+            out.as_deref(),
+            commands::EventTags {
+                aircraft: aircraft.as_deref(),
+                flight: flight.as_deref(),
+            },
+        ),
         Command::OffloadTest { json } => commands::offload_test(json),
-        Command::PrintCapabilities { json } => commands::print_capabilities(json),
+        Command::PrintCapabilities { json } => {
+            commands::print_capabilities(json);
+            Ok(())
+        }
         Command::GenerateFixtures {
             kind,
             rt,
@@ -222,7 +292,43 @@ fn main() -> anyhow::Result<()> {
             icd,
             csv,
             json,
-        } => commands::decode_arinc429(&path, &icd, csv, json),
-        Command::ComplianceReport { json } => commands::compliance_report(json),
+            #[cfg(feature = "arrow")]
+            aircraft,
+            #[cfg(feature = "arrow")]
+            flight,
+            #[cfg(feature = "parquet")]
+            parquet,
+            #[cfg(feature = "arrow")]
+            arrow,
+        } => {
+            #[cfg(feature = "arrow")]
+            {
+                let mut columnar = None;
+                if let Some(p) = arrow.as_deref() {
+                    columnar = Some((commands::ColumnarFormat::Arrow, p));
+                }
+                #[cfg(feature = "parquet")]
+                if let Some(p) = parquet.as_deref() {
+                    columnar = Some((commands::ColumnarFormat::Parquet, p));
+                }
+                commands::decode_arinc429(
+                    &path,
+                    &icd,
+                    csv,
+                    json,
+                    columnar,
+                    commands::EventTags {
+                        aircraft: aircraft.as_deref(),
+                        flight: flight.as_deref(),
+                    },
+                )
+            }
+            #[cfg(not(feature = "arrow"))]
+            commands::decode_arinc429(&path, &icd, csv, json)
+        }
+        Command::ComplianceReport { json } => {
+            commands::compliance_report(json);
+            Ok(())
+        }
     }
 }

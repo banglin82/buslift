@@ -6,7 +6,8 @@ use milstd1553_core::{
 };
 use milstd1553_offload::{
     Batcher, DeadLetterSink, FilterSink, JsonlSink, MemorySink, NormalizedEvent, RetryPolicy,
-    RouterSink, SCHEMA_VERSION, Sink, SinkError, StreamKey,
+    RouterSink, SCHEMA_VERSION, Sink, SinkError, StreamKey, TeeSink, hive_partition_dir,
+    sanitize_partition_value,
 };
 use milstd1553_validate::validate_message;
 
@@ -278,4 +279,139 @@ fn stream_key_parses_and_extracts_keys() {
     let mut mode_ev = event_rt_bus(7, BusId::A);
     mode_ev.subaddress = None;
     assert_eq!(StreamKey::Subaddress.key_of(&mode_ev), "mode");
+}
+
+#[test]
+fn stream_keys_cover_source_aircraft_and_flight() {
+    let ev = event_rt_bus(7, BusId::B);
+    assert_eq!(StreamKey::Source.key_of(&ev), ev.source);
+    assert_eq!(StreamKey::Aircraft.key_of(&ev), "unknown");
+    assert_eq!(StreamKey::Flight.key_of(&ev), "unknown");
+    let tagged = ev.with_aircraft_id("tail-687").with_flight_id("sortie-01");
+    assert_eq!(StreamKey::Aircraft.key_of(&tagged), "tail-687");
+    assert_eq!(StreamKey::Flight.key_of(&tagged), "sortie-01");
+
+    for (name, key) in [
+        ("source", StreamKey::Source),
+        ("aircraft", StreamKey::Aircraft),
+        ("aircraft_id", StreamKey::Aircraft),
+        ("aircraft-id", StreamKey::Aircraft),
+        ("tail", StreamKey::Aircraft),
+        ("flight", StreamKey::Flight),
+        ("flight_id", StreamKey::Flight),
+        ("flight-id", StreamKey::Flight),
+        ("sortie", StreamKey::Flight),
+    ] {
+        assert_eq!(name.parse::<StreamKey>().unwrap(), key, "{name}");
+    }
+}
+
+#[test]
+fn partition_names_match_schema_columns() {
+    let names: Vec<_> = [
+        StreamKey::Source,
+        StreamKey::Aircraft,
+        StreamKey::Flight,
+        StreamKey::Bus,
+        StreamKey::RtAddress,
+        StreamKey::Subaddress,
+        StreamKey::MessageType,
+    ]
+    .into_iter()
+    .map(StreamKey::partition_name)
+    .collect();
+    assert_eq!(
+        names,
+        [
+            "source",
+            "aircraft_id",
+            "flight_id",
+            "bus",
+            "rt_address",
+            "subaddress",
+            "message_type"
+        ]
+    );
+}
+
+#[test]
+fn partition_values_cannot_escape_the_base_directory() {
+    assert_eq!(sanitize_partition_value("tail-687_a.1"), "tail-687_a.1");
+    assert_eq!(sanitize_partition_value("../evil"), ".._evil");
+    assert_eq!(sanitize_partition_value("a/b\\c d"), "a_b_c_d");
+    for bad in ["", ".", ".."] {
+        assert_eq!(sanitize_partition_value(bad), "unknown");
+    }
+    let dir = hive_partition_dir(
+        std::path::Path::new("out"),
+        &[
+            ("aircraft_id", "tail-687"),
+            ("flight_id", "../x"),
+            ("rt_address", "3"),
+        ],
+    );
+    assert_eq!(
+        dir,
+        std::path::Path::new("out/aircraft_id=tail-687/flight_id=.._x/rt_address=3")
+    );
+    assert_eq!(
+        hive_partition_dir(std::path::Path::new("out"), &[]),
+        std::path::Path::new("out")
+    );
+}
+
+#[test]
+fn tee_sink_feeds_both_sinks_and_flushes_both() {
+    let mut tee = TeeSink::new(MemorySink::new(), MemorySink::new());
+    tee.send(&sample_event()).unwrap();
+    tee.send(&sample_event()).unwrap();
+    tee.flush().unwrap();
+    let (a, b) = tee.into_inner();
+    assert_eq!((a.events.len(), b.events.len()), (2, 2));
+}
+
+struct AlwaysFails;
+
+impl Sink for AlwaysFails {
+    fn send(&mut self, _: &NormalizedEvent) -> Result<(), SinkError> {
+        Err(SinkError::Permanent("nope".into()))
+    }
+
+    fn flush(&mut self) -> Result<(), SinkError> {
+        Err(SinkError::Permanent("nope".into()))
+    }
+}
+
+#[test]
+fn tee_sink_secondary_still_receives_when_primary_fails() {
+    let mut tee = TeeSink::new(AlwaysFails, MemorySink::new());
+    assert!(tee.send(&sample_event()).is_err());
+    assert!(tee.flush().is_err());
+    let (_, secondary) = tee.into_inner();
+    assert_eq!(secondary.events.len(), 1);
+}
+
+#[test]
+fn raw_word_values_parses_hex_words_leniently() {
+    let mut ev = sample_event();
+    ev.raw_words = vec![
+        "0x1842".into(),
+        "abcd".into(),
+        "0XFFFF".into(),
+        "bogus".into(),
+    ];
+    assert_eq!(
+        ev.raw_word_values().collect::<Vec<_>>(),
+        [0x1842, 0xABCD, 0xFFFF, 0]
+    );
+}
+
+#[test]
+fn with_tags_stamps_only_the_present_identifiers() {
+    let ev = sample_event().with_tags(Some("tail-687"), None);
+    assert_eq!(ev.aircraft_id.as_deref(), Some("tail-687"));
+    assert_eq!(ev.flight_id, None);
+    let ev = ev.with_tags(None, Some("sortie-01"));
+    assert_eq!(ev.aircraft_id.as_deref(), Some("tail-687"));
+    assert_eq!(ev.flight_id.as_deref(), Some("sortie-01"));
 }

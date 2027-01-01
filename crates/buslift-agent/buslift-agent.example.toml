@@ -4,9 +4,12 @@
 [agent]
 name = "buslift-lab-01"
 passive_only = true
+# aircraft_id = "tail-687"   # optional default identity for emitted events
+# flight_id = "sortie-01"
 
 [adapter]
-# Passive adapters only: "mock" (idle) or "replay" (golden vectors / captures).
+# Passive adapters only: "mock" (idle), "replay" (golden vectors / captures),
+# "ch10" (recording) or "ch10-udp" (live, see below).
 type = "replay"
 channel = "A"
 path = "capture.jsonl"
@@ -16,11 +19,56 @@ validate = true
 preserve_invalid = true
 
 [offload]
-# Built-in sinks: "jsonl" / "stdout". Networked sinks are scaffolds for now.
+# Built-in sinks: "jsonl" / "stdout" / "parquet" (Zstd) / "arrow" (IPC file) /
+# "arrow-stream" (IPC stream) / "ch10" (one IRIG-106 Chapter 10 recording per
+# flight, recording.ch10). Networked sinks are scaffolds for now.
 sink = "jsonl"
+# Output file for "parquet" / "arrow" / "arrow-stream" (optional for
+# "arrow-stream", which defaults to stdout). Ignored when `split_by` is set,
+# which writes <split_dir>/<key>.parquet / .arrow / .arrows instead.
+# path = "events.parquet"
+# Also archive every flight as its own .ch10 file, in parallel with the sink
+# (<dir>/aircraft_id=<id>/flight_id=<id>/recording.ch10). Flights are named by
+# `flight_id` (agent or stream), else the UTC start time (YYYYMMDDTHHMMSSZ).
+# ch10_archive_dir = "archive"
 subject = "mil1553.raw"
 batch_size = 100
 flush_interval_ms = 500
+
+# Hive-partitioned output (default for [[streams]] / "ch10-udp"; legacy single
+# adapters default to "flat"): <split_dir>/aircraft_id=<id>/[flight_id=<id>/]
+# [<split_by>=<value>/]events.<ext>
+# layout = "hive"
+
+# Concurrent aircraft: each [[streams]] entry runs in its own task with an
+# isolated source, bus monitor and sink (the top-level [adapter] is then
+# ignored). `aircraft_id` defaults to `name`.
+# [[streams]]
+# name = "tail-687"
+# flight_id = "sortie-01"
+# type = "replay"
+# channel = "A"
+# path = "tail-687.jsonl"
+#
+# [[streams]]
+# name = "tail-688"
+# flight_id = "sortie-02"
+# type = "ch10"
+# channel = "A"
+# path = "tail-688.ch10"
+
+# Live IRIG-106 Chapter 10 over UDP, demultiplexed per aircraft by peer and
+# Format 3 source ID (usable top-level or inside a [[streams]] entry):
+# [adapter]
+# type = "ch10-udp"
+# channel = "A"
+# bind = "0.0.0.0:5000"
+# idle_timeout_ms = 30000          # optional; unset = run until signalled
+# src_id_map = { "1" = "tail-687", "2" = "tail-688" }  # source ID or peer IP -> aircraft_id
+# Live flight rotation per aircraft: a new flight (flight_id "<name>-002", ...)
+# starts on a new TMATS packet (default on) or after a silent gap.
+# rotate_on_tmats = true
+# flight_gap_ms = 60000
 
 [observability]
 log_format = "json"

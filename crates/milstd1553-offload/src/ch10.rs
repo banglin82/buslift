@@ -91,7 +91,7 @@ impl<W: Write> Ch10Sink<W> {
     /// Build the framed 1553 message for an event, preserving its raw words
     /// verbatim (§11.2.4.2).
     fn message_for(event: &NormalizedEvent) -> Ms1553Message {
-        let words: Vec<u16> = event.raw_words.iter().map(|w| parse_hex_word(w)).collect();
+        let words: Vec<u16> = event.raw_word_values().collect();
         let bus_is_b = event.bus.eq_ignore_ascii_case("B");
         let rt_to_rt = event.message_type.contains("rt_to_rt");
         let message_error = !event.validation.errors.is_empty();
@@ -153,18 +153,6 @@ impl<W: Write> Sink for Ch10Sink<W> {
             .flush()
             .map_err(|e| SinkError::Transient(e.to_string()))
     }
-}
-
-/// Parse a `0x`-prefixed (or bare) hex word, saturating to 16 bits. Malformed
-/// strings parse as zero rather than panicking, so the sink never drops an
-/// event (raw words are still recorded for everything that parses).
-fn parse_hex_word(word: &str) -> u16 {
-    let trimmed = word.trim();
-    let hex = trimmed
-        .strip_prefix("0x")
-        .or_else(|| trimmed.strip_prefix("0X"))
-        .unwrap_or(trimmed);
-    u16::from_str_radix(hex, 16).unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -303,13 +291,6 @@ mod tests {
         assert!(sink.flush().is_err());
         let out = sink.finish().unwrap().out;
         assert_eq!(Ch10File::new(&out).scan().ms1553_packet_count, 1);
-    }
-
-    #[test]
-    fn parse_hex_word_is_lenient() {
-        assert_eq!(parse_hex_word("0xABCD"), 0xABCD);
-        assert_eq!(parse_hex_word("1234"), 0x1234);
-        assert_eq!(parse_hex_word("not-hex"), 0);
     }
 
     #[test]
